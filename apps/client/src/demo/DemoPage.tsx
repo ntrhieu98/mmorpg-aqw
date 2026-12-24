@@ -12,7 +12,6 @@ const COLORS: ReadonlyArray<readonly [keyof HeroColors, string]> = [['hair', 'Ha
 /** Imported items to try on, each in place of the one in its slot: /demo?wear=armor_storm_mage,weapon_storm_staff */
 const TRY_ON = new URLSearchParams(window.location.search).get('wear')?.split(',') ?? [];
 const slot = (id: string): string => id.split('_')[0]!;
-const HEADS = [1, 1.25, 1.5];
 const BUTTON = 'rounded border border-amber-500/50 bg-slate-950/80 px-2.5 py-1 text-xs font-bold text-amber-100 hover:bg-amber-600 hover:text-slate-950 focus-visible:outline-2 focus-visible:outline-amber-300';
 
 export function DemoPage() {
@@ -23,7 +22,6 @@ export function DemoPage() {
   const [weapon, setWeapon] = useState<string>(WEAPONS[0][0]);
   const [cape, setCape] = useState(true);
   const [colors, setColors] = useState<Partial<HeroColors>>({});
-  const [head, setHead] = useState(1);
   const [ready, setReady] = useState(false);
   const [problem, setProblem] = useState('');
   const [cooldowns, setCooldowns] = useState<number[]>(SKILLS.map(() => 0));
@@ -61,12 +59,6 @@ export function DemoPage() {
           <button key={id} type="button" aria-pressed={weapon === id} className={`${BUTTON} ${weapon === id ? 'border-amber-300 bg-amber-700/90!' : ''}`} onClick={() => setWeapon(id)}>{label}</button>
         ))}
         <button type="button" aria-pressed={cape} className={BUTTON} onClick={() => setCape(!cape)}>{cape ? 'Cape on' : 'Cape off'}</button>
-        <div role="group" aria-label="Head size" className="flex items-center justify-between text-xs font-bold text-white">
-          Head
-          {HEADS.map((h) => (
-            <button key={h} type="button" aria-label={`Head ${h * 100}%`} aria-pressed={head === h} className={`${BUTTON} px-1.5! ${head === h ? 'border-amber-300 bg-amber-700/90!' : ''}`} onClick={() => { demo.current!.headSize = h; setHead(h); }}>{h * 100}</button>
-          ))}
-        </div>
         {COLORS.map(([key, label]) => (
           <label key={key} className={`${BUTTON} flex items-center justify-between`}>
             {label}

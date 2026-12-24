@@ -1,6 +1,6 @@
 // The fixed sheet that Muse paints items on: its cells, and where each part goes on the game's skeleton.
 import assert from 'node:assert/strict';
-import { KNIGHT_CLIPS } from '../../../apps/client/src/demo/knight-clips.js';
+import { HEAD_SIZE, KNIGHT_CLIPS } from '../../../apps/client/src/demo/knight-clips.js';
 import { PAINTED_TEMPLATE } from '../../../apps/client/src/spine/rigs/knight-rig.js';
 import {
   STRIDE, boneIndex, compileClip, createLeg, createSkeleton, sampleClip, solveLeg, updateWorld, type SkinDef,
@@ -163,4 +163,4 @@ export function fit(part: Part, { bone, aim, tilt, scale = 1 }: Place): { turn: 
 export const figure = (): string => Object.values(PARTS).filter((p) => p.slot !== 'helm')
   .flatMap((part) => part.places.map((place) => ({ part, place, ...fit(part, place) })))
   .sort((a, b) => a.place.z - b.place.z)
-  .map(({ part, place, turn, scale }) => `<g transform="translate(${spot(place.bone).join(' ')}) rotate(${turn + turned(place.bone)}) scale(${scale})">${draw(part)}</g>`).join('');
+  .map(({ part, place, turn, scale }) => `<g transform="translate(${spot(place.bone).join(' ')}) rotate(${turn + turned(place.bone)}) scale(${place.bone === 'head' ? scale * HEAD_SIZE : scale})">${draw(part)}</g>`).join('');

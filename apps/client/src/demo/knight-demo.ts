@@ -5,7 +5,7 @@ import { VfxEngine } from '../engine/vfx-engine.js';
 import { Wardrobe, type Outfit } from '../spine/wardrobe.js';
 import { PAINT_COLORS } from '../spine/recolor-shader.js';
 import { SkeletalHero } from '../spine/skeletal-hero.js';
-import { KNIGHT_CLIPS } from './knight-clips.js';
+import { HEAD_SIZE, KNIGHT_CLIPS } from './knight-clips.js';
 
 const [VIEW_W, VIEW_H] = [1280, 720];
 /** Ground the heroes can walk on, and their size at its far and near edge: about 23% of the view, as in AQW. */
@@ -27,7 +27,7 @@ const GCD_SECONDS = BASE_GCD_MS / 1000;
 const PARTNER_HP = 4200;
 
 const DURATION: Partial<Record<CanonicalAnimation, number>> = {
-  auto_attack_1: 0.62, auto_attack_2: 0.62, heavy_slam: 1, cast_spell: 1.5, hit_react: 0.42, death: 1.1, emote_wave: 1.8,
+  auto_attack_1: 0.42, auto_attack_2: 0.42, heavy_slam: 1, cast_spell: 0.3, hit_react: 0.42, death: 1.1, emote_wave: 1.8,
 };
 
 export const SKILLS = [
@@ -51,7 +51,6 @@ class Fighter {
   elapsed = 0;
   facing: 1 | -1 = 1;
   hp = PARTNER_HP;
-  headSize = 1;
   private flash = 0;
   private readonly label: Text;
   private readonly shadow = new Graphics().ellipse(0, -10, 74, 15).fill({ color: 0x1c1024, alpha: 0.2 }).ellipse(0, -10, 54, 10).fill({ color: 0x1c1024, alpha: 0.28 });
@@ -69,6 +68,7 @@ class Fighter {
     this.outfit?.texture.destroy(true);
     this.outfit = outfit;
     this.hero = new SkeletalHero(outfit.rig, outfit.texture, KNIGHT_CLIPS);
+    this.hero.headSize = HEAD_SIZE;
     this.root.addChildAt(this.hero.view, 1);
   }
 
@@ -103,14 +103,13 @@ class Fighter {
   update(dt: number): void {
     this.elapsed += dt;
     this.flash = Math.max(0, this.flash - dt);
-    this.hero.headSize = this.headSize;
     this.hero.update(this.anim, this.elapsed, DURATION[this.anim] ?? 1, dt, this.x, this.y, this.facing, this.scale);
     this.hero.view.tint = this.flash > 0 ? 0xffb4a4 : 0xffffff;
     this.hero.view.scale.set(this.facing * this.scale, this.scale);
     const fallen = this.anim === 'death' ? clamp((this.elapsed / DURATION.death! - 0.4) / 0.35, 0, 1) : 0;
     this.shadow.position.x = -this.facing * this.size(85) * fallen;
     this.shadow.scale.set(this.size(1 + fallen), this.size(1));
-    this.label.y = this.size(-266 - 46 * (this.headSize - 1));
+    this.label.y = this.size(-278);
     this.root.position.set(this.x, this.y);
     this.root.zIndex = this.y;
   }
@@ -120,7 +119,6 @@ export class KnightDemo {
   readonly app = new Application();
   zoom = 1;
   walking = false;
-  headSize = 1;
   readonly readyAt: number[] = SKILLS.map(() => 0);
   time = 0;
 
@@ -200,7 +198,6 @@ export class KnightDemo {
       const step = this.vfx.hitStopRemaining > 0 ? 0 : dt;
       this.time += dt;
       this.move(step);
-      this.hero.headSize = this.partner.headSize = this.headSize;
       this.hero.update(step);
       this.partner.update(step);
 
@@ -313,12 +310,12 @@ export class KnightDemo {
     const f = hero.facing;
     if (index === 0) {
       hero.play(this.swings++ % 2 ? 'auto_attack_2' : 'auto_attack_1');
-      vfx.after(0.26, () => this.arc(0.55, 0.75));
-      vfx.after(0.28, () => this.hit(230, 0.045, 0.18));
+      vfx.after(0.1, () => this.arc(0.55, 0.75));
+      vfx.after(0.13, () => this.hit(230, 0.045, 0.18));
     } else if (index === 1) {
       hero.play('auto_attack_2');
-      vfx.after(0.25, () => this.arc(1.05, 1));
-      vfx.after(0.29, () => this.hit(520, 0.06, 0.3));
+      vfx.after(0.1, () => this.arc(1.05, 1));
+      vfx.after(0.13, () => this.hit(520, 0.06, 0.3));
     } else if (index === 2) {
       hero.play('heavy_slam');
       vfx.after(0.55, () => {
@@ -329,8 +326,8 @@ export class KnightDemo {
       });
     } else {
       hero.play('cast_spell');
-      this.ring(hero.x, hero.y - 6, hero.size(0.5), hero.size(1.05), 1.5);
-      vfx.after(0.6, () => this.judgement(partner.x, partner.y, partner.size(1)));
+      this.ring(hero.x, hero.y - 6, hero.size(0.5), hero.size(1.05), 0.6);
+      vfx.after(0.2, () => this.judgement(partner.x, partner.y, partner.size(1)));
     }
   }
 

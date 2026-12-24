@@ -3,7 +3,10 @@ import type { CanonicalAnimation } from '@aethelore/shared';
 import { HUMANOID_CLIPS, type ClipData } from '../spine/humanoid-animations.js';
 import type { Key } from '../spine/skeleton.js';
 
-const SHORTEN: readonly Key[] = [[0, 0], [0.03, -0.55], [0.1, -0.45], [0.18, 0], [0.34, 0], [0.39, -0.5], [0.425, -0.55], [0.45, 0], [1, 0]];
+const SHORTEN: readonly Key[] = [[0, 0], [0.02, -0.55], [0.067, -0.45], [0.12, 0], [0.2, 0], [0.245, -0.5], [0.277, -0.55], [0.3, 0], [1, 0]];
+
+/** Heads are painted at the template's size and worn larger, for proportions closer to the original's. */
+export const HEAD_SIZE = 1.25;
 
 /** The base pose: knees straight and upright as in the painted original, weapon held at the hip and tilted 16 degrees down, as in AQW. */
 const STANCE: Readonly<Record<string, number>> = {
@@ -129,46 +132,49 @@ const CLIPS: Readonly<Record<CanonicalAnimation, ClipData>> = {
       'capeC.r': [[0, 0], [0.7, 6], [0.84, -8], [1, -6]],
     },
   },
+  // Attack and cast timing measured frame by frame in a public AQW fight (youtube.com/watch?v=MKg98T4pAgU, 0:07-0:31,
+  // 24 fps): an attack takes about 0.42 s, cuts within 0.13 s and is held low for 0.2 s. A cast throws the weapon up
+  // for about 0.3 s with both feet on the ground. The poses are our own. Walk and slam were not found there.
   // Attacks are keyed like cut-out Flash animation: a wound-up pose held, two or three frames of
   // travel, then the follow-through held. The whole body lunges; the arm only finishes the line.
   // Overhead cut: lean back with the blade behind the head, then throw the body over the front foot.
   auto_attack_1: {
     tracks: {
-      'root.x': [[0, 0], [0.18, -26, 'out'], [0.34, -30], [0.45, 74, 'in'], [0.7, 80, 'out'], [1, 0]],
-      'hips.y': [[0, 0], [0.18, 14, 'out'], [0.34, 18], [0.45, 44, 'in'], [0.7, 48], [1, 0]],
-      'torso.r': [[0, 0], [0.18, -18, 'out'], [0.34, -21], [0.45, 28, 'in'], [0.7, 31, 'out'], [1, 0]],
-      'head.r': [[0, 0], [0.18, 12], [0.34, 14], [0.45, -18, 'in'], [0.7, -19], [1, 0]],
-      'upperArmL.r': [[0, 0], [0.18, -186, 'out'], [0.34, -196], [0.45, -72, 'in'], [0.7, -60, 'out'], [1, 0]],
-      'forearmL.r': [[0, 0], [0.18, -30, 'out'], [0.34, -36], [0.45, -4, 'in'], [0.7, 0], [1, 0]],
-      'sword.r': [[0, 0], [0.18, -10, 'out'], [0.34, -16], [0.45, 8, 'in'], [0.7, 6, 'out'], [1, 0]],
-      'shieldArm.r': [[0, 0], [0.18, -52, 'out'], [0.34, -56], [0.45, 48, 'in'], [0.7, 52], [1, 0]],
-      'footL.x': [[0, 0], [0.34, 0], [0.45, -78, 'in'], [0.7, -84], [1, 0]],
-      'footL.r': [[0, 0], [0.34, 0], [0.45, 26, 'in'], [0.7, 28], [1, 0]],
-      'footL.y': [[0, 0], [0.34, 0], [0.45, -26, 'in'], [0.7, -28], [1, 0]],
-      'footR.x': [[0, 0], [0.18, 14], [0.34, 18], [0.45, 46, 'in'], [0.7, 44], [1, 0]],
-      'footR.y': [[0, 0], [0.18, 0], [0.34, -30], [0.45, 0, 'in'], [1, 0]],
-      'capeB.r': [[0, 0], [0.34, -10], [0.55, 16, 'in'], [1, 0]],
+      'root.x': [[0, 0], [0.12, -26, 'out'], [0.2, -30], [0.3, 74, 'in'], [0.72, 80, 'out'], [1, 0]],
+      'hips.y': [[0, 0], [0.12, 14, 'out'], [0.2, 18], [0.3, 44, 'in'], [0.72, 48], [1, 0]],
+      'torso.r': [[0, 0], [0.12, -18, 'out'], [0.2, -21], [0.3, 28, 'in'], [0.72, 31, 'out'], [1, 0]],
+      'head.r': [[0, 0], [0.12, 12], [0.2, 14], [0.3, -18, 'in'], [0.72, -19], [1, 0]],
+      'upperArmL.r': [[0, 0], [0.12, -186, 'out'], [0.2, -196], [0.3, -72, 'in'], [0.72, -60, 'out'], [1, 0]],
+      'forearmL.r': [[0, 0], [0.12, -30, 'out'], [0.2, -36], [0.3, -4, 'in'], [0.72, 0], [1, 0]],
+      'sword.r': [[0, 0], [0.12, -10, 'out'], [0.2, -16], [0.3, 8, 'in'], [0.72, 6, 'out'], [1, 0]],
+      'shieldArm.r': [[0, 0], [0.12, -52, 'out'], [0.2, -56], [0.3, 48, 'in'], [0.72, 52], [1, 0]],
+      'footL.x': [[0, 0], [0.2, 0], [0.3, -78, 'in'], [0.72, -84], [1, 0]],
+      'footL.r': [[0, 0], [0.2, 0], [0.3, 26, 'in'], [0.72, 28], [1, 0]],
+      'footL.y': [[0, 0], [0.2, 0], [0.3, -26, 'in'], [0.72, -28], [1, 0]],
+      'footR.x': [[0, 0], [0.12, 14], [0.2, 18], [0.3, 46, 'in'], [0.72, 44], [1, 0]],
+      'footR.y': [[0, 0], [0.12, 0], [0.2, -30], [0.3, 0, 'in'], [1, 0]],
+      'capeB.r': [[0, 0], [0.2, -10], [0.468, 16, 'in'], [1, 0]],
     },
   },
   // Rising cut: coil low with the blade behind the hip, then open up through the target.
   auto_attack_2: {
     tracks: {
-      'root.x': [[0, 0], [0.18, -22, 'out'], [0.34, -26], [0.45, 70, 'in'], [0.7, 78, 'out'], [1, 0]],
-      'hips.y': [[0, 0], [0.18, 46, 'out'], [0.34, 52], [0.45, 16, 'in'], [0.7, 12], [1, 0]],
-      'torso.r': [[0, 0], [0.18, 24, 'out'], [0.34, 28], [0.45, -10, 'in'], [0.7, -15, 'out'], [1, 0]],
-      'head.r': [[0, 0], [0.18, -16], [0.34, -19], [0.45, 7, 'in'], [0.7, 10], [1, 0]],
-      'upperArmL.r': [[0, 0], [0.18, 62, 'out'], [0.34, 70], [0.45, -112, 'in'], [0.7, -128, 'out'], [1, 0]],
-      'forearmL.r': [[0, 0], [0.18, 6, 'out'], [0.34, 8], [0.45, -6, 'in'], [0.7, -10], [1, 0]],
-      'sword.r': [[0, 0], [0.18, 34, 'out'], [0.34, 40], [0.45, 24, 'in'], [0.7, 10], [1, 0]],
+      'root.x': [[0, 0], [0.12, -22, 'out'], [0.2, -26], [0.3, 70, 'in'], [0.72, 78, 'out'], [1, 0]],
+      'hips.y': [[0, 0], [0.12, 46, 'out'], [0.2, 52], [0.3, 16, 'in'], [0.72, 12], [1, 0]],
+      'torso.r': [[0, 0], [0.12, 24, 'out'], [0.2, 28], [0.3, -10, 'in'], [0.72, -15, 'out'], [1, 0]],
+      'head.r': [[0, 0], [0.12, -16], [0.2, -19], [0.3, 7, 'in'], [0.72, 10], [1, 0]],
+      'upperArmL.r': [[0, 0], [0.12, 62, 'out'], [0.2, 70], [0.3, -112, 'in'], [0.72, -128, 'out'], [1, 0]],
+      'forearmL.r': [[0, 0], [0.12, 6, 'out'], [0.2, 8], [0.3, -6, 'in'], [0.72, -10], [1, 0]],
+      'sword.r': [[0, 0], [0.12, 34, 'out'], [0.2, 40], [0.3, 24, 'in'], [0.72, 10], [1, 0]],
       // Low in the swing the blade points at the viewer, so it shortens instead of cutting the ground.
       'sword.sx': SHORTEN, 'sword.sy': SHORTEN,
-      'shieldArm.r': [[0, 0], [0.18, -58, 'out'], [0.34, -64], [0.45, 44, 'in'], [0.7, 54], [1, 0]],
-      'footL.x': [[0, 0], [0.34, 0], [0.45, -72, 'in'], [0.7, -80], [1, 0]],
-      'footL.r': [[0, 0], [0.34, 0], [0.45, 26, 'in'], [0.7, 30], [1, 0]],
-      'footL.y': [[0, 0], [0.34, 0], [0.45, -26, 'in'], [0.7, -30], [1, 0]],
-      'footR.x': [[0, 0], [0.34, 16], [0.45, 40, 'in'], [0.7, 36], [1, 0]],
-      'footR.y': [[0, 0], [0.18, 0], [0.34, -26], [0.45, 0, 'in'], [1, 0]],
-      'capeB.r': [[0, 0], [0.34, -8], [0.55, 18, 'in'], [1, 0]],
+      'shieldArm.r': [[0, 0], [0.12, -58, 'out'], [0.2, -64], [0.3, 44, 'in'], [0.72, 54], [1, 0]],
+      'footL.x': [[0, 0], [0.2, 0], [0.3, -72, 'in'], [0.72, -80], [1, 0]],
+      'footL.r': [[0, 0], [0.2, 0], [0.3, 26, 'in'], [0.72, 30], [1, 0]],
+      'footL.y': [[0, 0], [0.2, 0], [0.3, -26, 'in'], [0.72, -30], [1, 0]],
+      'footR.x': [[0, 0], [0.2, 16], [0.3, 40, 'in'], [0.72, 36], [1, 0]],
+      'footR.y': [[0, 0], [0.12, 0], [0.2, -26], [0.3, 0, 'in'], [1, 0]],
+      'capeB.r': [[0, 0], [0.2, -8], [0.468, 18, 'in'], [1, 0]],
     },
   },
   // Snapped back at once, held, then pulled upright.
@@ -191,6 +197,7 @@ const CLIPS: Readonly<Record<CanonicalAnimation, ClipData>> = {
   cast_spell: {
     tracks: {
       ...HUMANOID_CLIPS.cast_spell.tracks,
+      'root.y': [[0, 0], [1, 0]], 'footL.y': [[0, 0], [1, 0]], 'footL.r': [[0, 0], [1, 0]], 'footR.r': [[0, 0], [1, 0]],
       'upperArmL.r': [[0, 0], [0.18, 14], [0.42, -106, 'out'], [0.72, -110], [0.86, -50, 'in'], [1, 0]],
       'forearmL.r': [[0, 0], [0.42, -8, 'out'], [0.72, -6], [1, 0]],
       'sword.r': [[0, 0], [0.18, -30], [0.42, -10, 'out'], [0.72, -6], [0.86, 20, 'in'], [1, 0]],
