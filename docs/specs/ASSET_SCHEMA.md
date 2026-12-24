@@ -180,7 +180,7 @@ Because we do not assume Spine Editor Pro is installed locally on day 1, Phase 1
 | Boss Sprite / Spine Atlas | `bosses/<id>/<id>.atlas` | `2048 × 2048` atlas | 4px extrusion, premultiplied |
 
 ### 6.2 Locked AI / Artist Style Prompts (Copy-Paste Ready)
-> The inked-vector wording below is outdated (ADR 0005). For hero parts use `docs/hero-art/PROMPTS.md`; the map prompt is rewritten when the first map is painted.
+> The inked-vector wording below is outdated (ADR 0005). For hero parts use `docs/hero-art/MUSE_PROMPT.md`; the map prompt is rewritten when the first map is painted.
 
 - **Parallax Layer Template (Mid/Ground):**
   > `ROLE: 2D HD side-view MMORPG environment layer. STYLE: Crisp inked-vector medieval fantasy cel-shading, variable-weight dark indigo-black ink outlines (#120f1c), 3-step cel shading (vibrant base + cool-violet shadow + crisp top-left golden rim highlight). VIEW: Straight-on orthographic 2.5D side-view, horizon at 64% height. LAYOUT: Lower 32% is an uncluttered horizontal stone/earth walkable lane for characters. EXCLUDE: No characters, no monsters, no text, no UI, no watermarks, no foreground blockers over the walk lane.`
