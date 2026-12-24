@@ -4,6 +4,20 @@
 
 ---
 
+## 0. Painted items (one item, one set of files)
+
+Every hero shares the skeleton in `apps/client/src/spine/rigs/knight-rig.ts`. An item is three files, loaded only when worn and joined by `apps/client/src/spine/wardrobe.ts`:
+
+| File | Content |
+|---|---|
+| `<id>@1.5x.png` | The item's layers, 1.5 pixels per rig unit, transparent background |
+| `<id>_mask@1.5x.png` | Same layout. Red = base, green = trim, blue = accessory, yellow = hair, magenta = skin, cyan = eye, black = never recoloured. No soft edges |
+| `<id>.json` | Per layer: `z` (place in the dressed hero, back to front), `src` (rectangle on the 600 x 512 rig picture), `at` (corner in the PNG, in rig units), `skin` (bone or bone blend) |
+
+Recolourable areas are painted around the average colours in `PAINT_COLORS` (`recolor-shader.ts`); with those colours the art shows exactly as painted.
+
+---
+
 ## 1. Content-Addressed Asset Manifest (`assets.manifest.json`)
 
 Ready for local static serving AND Cloudflare R2/CDN immutable caching + IndexedDB client cache versioning:
@@ -166,6 +180,8 @@ Because we do not assume Spine Editor Pro is installed locally on day 1, Phase 1
 | Boss Sprite / Spine Atlas | `bosses/<id>/<id>.atlas` | `2048 × 2048` atlas | 4px extrusion, premultiplied |
 
 ### 6.2 Locked AI / Artist Style Prompts (Copy-Paste Ready)
+> The inked-vector wording below is outdated (ADR 0005). For hero parts use `docs/hero-art/PROMPTS.md`; the map prompt is rewritten when the first map is painted.
+
 - **Parallax Layer Template (Mid/Ground):**
   > `ROLE: 2D HD side-view MMORPG environment layer. STYLE: Crisp inked-vector medieval fantasy cel-shading, variable-weight dark indigo-black ink outlines (#120f1c), 3-step cel shading (vibrant base + cool-violet shadow + crisp top-left golden rim highlight). VIEW: Straight-on orthographic 2.5D side-view, horizon at 64% height. LAYOUT: Lower 32% is an uncluttered horizontal stone/earth walkable lane for characters. EXCLUDE: No characters, no monsters, no text, no UI, no watermarks, no foreground blockers over the walk lane.`
 - **Paper-Doll Neutral Shading Armor Sheet Template (for `RecolorMaskShader`):**

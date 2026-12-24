@@ -11,6 +11,10 @@ export interface Gait {
   /** Share of the cycle each foot is planted. */
   duty: number;
   lift: number;
+  /** Ground covered per cycle; needed only where the clip's own foot tracks make the step (`step` 0). */
+  stride?: number;
+  /** Degrees the heel comes up behind the body; the foot then also rises early in its swing. */
+  kick?: number;
   /** Ground speed assumed when the hero walks on the spot (display px/s). */
   speed: number;
 }

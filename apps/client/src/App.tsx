@@ -1,16 +1,20 @@
 import { useState } from 'react';
 import { PreviewPage } from './preview/PreviewPage.js';
+import { DemoPage } from './demo/DemoPage.js';
 import { GamePage } from './game/GamePage.js';
 
-function initialMode(): 'game' | 'preview' {
+function initialMode(): 'game' | 'preview' | 'demo' {
   const path = window.location.pathname;
   const modeParam = new URLSearchParams(window.location.search).get('mode');
+  if (path.startsWith('/demo')) return 'demo';
   if (path.startsWith('/preview') || modeParam === 'preview') return 'preview';
   return 'game';
 }
 
 export function App() {
-  const [mode, setMode] = useState<'game' | 'preview'>(initialMode);
+  const [mode, setMode] = useState<'game' | 'preview' | 'demo'>(initialMode);
+
+  if (mode === 'demo') return <DemoPage />;
 
   if (mode === 'preview') {
     return (

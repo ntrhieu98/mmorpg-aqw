@@ -2,7 +2,7 @@
 // leg IK and springs for cape and hair. Nothing is allocated per frame.
 import { Mesh, MeshGeometry, type Texture } from 'pixi.js';
 import type { CanonicalAnimation } from '@aethelore/shared';
-import { HUMANOID_CLIPS } from './humanoid-animations.js';
+import { HUMANOID_CLIPS, type ClipData } from './humanoid-animations.js';
 import {
   CH, STRIDE, blendPose, boneIndex, buildMesh, compileClip, createLeg, createSkeleton, sampleClip, skinMesh,
   solveLeg, updateWorld, type CompiledClip, type Leg, type RigData, type Skeleton, type SkinnedMesh,
@@ -23,6 +23,7 @@ export class SkeletalHero {
   private readonly mesh: SkinnedMesh;
   private readonly clips: Record<string, CompiledClip>;
   private readonly legs: readonly Leg[];
+  private readonly stancePull: number;
   /** Target of the current clip, the pose being faded from, their blend, and the final pose. */
   private readonly target: Float32Array;
   private readonly from: Float32Array;
@@ -46,7 +47,7 @@ export class SkeletalHero {
   /** Cape (two chained springs) and hair: angle in degrees and angular velocity. */
   private readonly spring = new Float32Array(6);
 
-  constructor(rig: RigData, texture: Texture) {
+  constructor(rig: RigData, texture: Texture, private readonly motions: Readonly<Record<CanonicalAnimation, ClipData>> = HUMANOID_CLIPS) {
     const skeleton = createSkeleton(rig);
     const mesh = buildMesh(rig, skeleton);
     const uvs = mesh.atlas.map((v, i) => v / (i % 2 === 0 ? texture.width : texture.height));
@@ -58,9 +59,11 @@ export class SkeletalHero {
     this.blended = new Float32Array(size);
     this.pose = new Float32Array(size);
     this.clips = Object.fromEntries(
-      Object.entries(HUMANOID_CLIPS).map(([name, clip]) => [name, compileClip(skeleton, clip.tracks)]),
+      Object.entries(motions).map(([name, clip]) => [name, compileClip(skeleton, clip.tracks)]),
     );
     this.legs = [createLeg(skeleton, 'thighL', 'shinL', 'footL'), createLeg(skeleton, 'thighR', 'shinR', 'footR')];
+    // Leaves the walking feet 96 apart however wide the rig stands.
+    this.stancePull = (skeleton.joint[this.legs[1]!.foot * 2]! - skeleton.joint[this.legs[0]!.foot * 2]! - 96) / 2;
     this.bone = {
       torso: boneIndex(skeleton, 'torso'),
       hair: boneIndex(skeleton, 'hair'),
@@ -90,7 +93,7 @@ export class SkeletalHero {
     facing: 1 | -1,
     scale: number,
   ): void {
-    const data = HUMANOID_CLIPS[anim];
+    const data = this.motions[anim];
     const loops = data.period !== undefined || data.gait !== undefined;
     if (anim !== this.anim || (!loops && elapsed < this.lastElapsed)) {
       this.from.set(this.blended);
@@ -115,7 +118,7 @@ export class SkeletalHero {
     if (gait) {
       // The cycle advances with the distance covered, so a planted foot stays where it is.
       const distance = dt > 0 && moved / dt > 20 ? moved : gait.speed * dt;
-      this.gaitPhase = (this.gaitPhase + distance / scale / (gait.step / gait.duty)) % 1;
+      this.gaitPhase = (this.gaitPhase + distance / scale / (gait.stride ?? gait.step / gait.duty)) % 1;
       p = this.gaitPhase;
     } else if (data.period !== undefined) {
       p = (this.clock / data.period) % 1;
@@ -128,17 +131,17 @@ export class SkeletalHero {
         const foot = this.legs[i]!.foot * STRIDE;
         const ph = (p + i * 0.5) % 1;
         // Both feet are pulled towards the middle so the stride crosses under the hips.
-        let fx = i === 0 ? 22 : -16;
+        let fx = 3 + (i === 0 ? this.stancePull : -this.stancePull);
         if (ph < gait.duty) {
           fx += gait.step * (0.5 - ph / gait.duty);
         } else {
           const u = (ph - gait.duty) / (1 - gait.duty);
-          const arc = Math.sin(u * Math.PI);
+          const arc = Math.sin((gait.kick ? u ** 0.65 : u) * Math.PI);
           fx += gait.step * (u * u * (3 - 2 * u) - 0.5);
-          target[foot + CH.y] = -gait.lift * arc;
-          target[foot + CH.r] = 24 * DEG * arc;
+          target[foot + CH.y]! += -gait.lift * arc;
+          target[foot + CH.r]! += (gait.kick ?? 24) * DEG * arc;
         }
-        target[foot + CH.x] = fx;
+        target[foot + CH.x]! += fx;
       }
     }
 

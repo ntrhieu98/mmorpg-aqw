@@ -28,6 +28,20 @@ export interface RigData {
   }[];
 }
 
+/** The JSON next to an item's picture: its layers, and where each one sits in the dressed hero (`z`, back to front). */
+export interface ItemData {
+  layers: readonly (RigData['layers'][number] & { readonly z: number })[];
+}
+
+/** Hangs worn items on the shared skeleton; `x` is where each item's picture starts in the common texture. */
+export function assembleRig(
+  template: Pick<RigData, 'width' | 'height' | 'bones'>,
+  worn: readonly { readonly data: ItemData; readonly x: number }[],
+): RigData {
+  const layers = worn.flatMap(({ data, x }) => data.layers.map((l) => ({ ...l, at: [l.at[0] + x, l.at[1]] as const })));
+  return { ...template, diffuse: '', mask: '', layers: layers.sort((a, b) => a.z - b.z) };
+}
+
 /** Pose channels per bone: rotation (radians, clockwise), offset x/y, scale delta x/y. */
 export const CH = { r: 0, x: 1, y: 2, sx: 3, sy: 4 } as const;
 export const STRIDE = 5;

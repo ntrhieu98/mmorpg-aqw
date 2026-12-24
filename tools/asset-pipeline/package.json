@@ -5,6 +5,9 @@
   "type": "module",
   "scripts": {
     "assets:build": "tsx src/build-assets.ts",
+    "assets:heroes": "tsx src/build-hero-parts.ts",
+    "assets:guides": "tsx src/build-hero-guides.ts",
+    "assets:template": "tsx src/build-hero-template.ts",
     "assets:validate": "tsx src/validate-assets.ts",
     "build": "tsc --noEmit",
     "typecheck": "tsc --noEmit"

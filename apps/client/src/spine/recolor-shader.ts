@@ -14,6 +14,12 @@ import {
 } from 'pixi.js';
 import { hexToRgbNormalized, type HeroColors } from '@aethelore/shared';
 
+/** The colours the painted items are drawn in. With these, painted art comes out exactly as painted. */
+export const PAINT_COLORS: HeroColors = { base: '#bda390', trim: '#a46c3e', acc: '#862e21', hair: '#673b1e', skin: '#e29656', eye: '#754023' };
+const paint = (key: keyof HeroColors, vec: string): string => `${vec}(${hexToRgbNormalized(PAINT_COLORS[key]).map((v) => v.toFixed(4)).join(', ')})`;
+const paintSum = (vec: string): string =>
+  `${paint('base', vec)} * wBase + ${paint('trim', vec)} * wTrim + ${paint('acc', vec)} * wAcc + ${paint('hair', vec)} * wHair + ${paint('skin', vec)} * wSkin + ${paint('eye', vec)} * wEye`;
+
 const RECOLOR_GLSL_FRAG = `#version 300 es
 precision highp float;
 
@@ -30,6 +36,7 @@ uniform vec3 uColorAcc;
 uniform vec3 uColorHair;
 uniform vec3 uColorSkin;
 uniform vec3 uColorEye;
+uniform float uPainted;
 
 void main() {
   vec4 diff = texture(uTexture, vTextureCoord);
@@ -68,6 +75,14 @@ void main() {
     uColorEye  * wEye
   ) / max(wSum, 1.0);
 
+  // Painted art: only the paint's own colour is exchanged, so shading and brush strokes stay.
+  if (uPainted > 0.5) {
+    vec3 own = ${paintSum('vec3')};
+    float shade = dot(rgb, vec3(0.299, 0.587, 0.114)) / max(dot(own, vec3(0.299, 0.587, 0.114)), 0.01);
+    finalColor = vec4(clamp(rgb + (target - own) * shade * hasMask, 0.0, 1.0) * diff.a, diff.a);
+    return;
+  }
+
   // Preserve calligraphic ink (#120f1c) & crisp 3-step Flash cel shading
   float lum = dot(rgb, vec3(0.299, 0.587, 0.114));
   float inkKeep = 1.0 - smoothstep(0.11, 0.21, lum);
@@ -104,6 +119,7 @@ struct RecolorUniforms {
   uColorHair: vec3<f32>,
   uColorSkin: vec3<f32>,
   uColorEye: vec3<f32>,
+  uPainted: f32,
 };
 
 @group(0) @binding(0) var<uniform> gfu: GlobalFilterUniforms;
@@ -163,6 +179,12 @@ fn mainFragment(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
     rec.uColorEye  * wEye
   ) / max(wSum, 1.0);
 
+  if (rec.uPainted > 0.5) {
+    let own = ${paintSum('vec3<f32>')};
+    let shade = dot(rgb, vec3<f32>(0.299, 0.587, 0.114)) / max(dot(own, vec3<f32>(0.299, 0.587, 0.114)), 0.01);
+    return vec4<f32>(clamp(rgb + (target - own) * shade * hasMask, vec3<f32>(0.0), vec3<f32>(1.0)) * diff.a, diff.a);
+  }
+
   let lum = dot(rgb, vec3<f32>(0.299, 0.587, 0.114));
   let inkKeep = 1.0 - smoothstep(0.11, 0.21, lum);
 
@@ -178,7 +200,7 @@ fn mainFragment(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
 }
 `;
 
-export function createRecolorFilter(maskTexture: Texture, colors: HeroColors): Filter {
+export function createRecolorFilter(maskTexture: Texture, colors: HeroColors, painted = false): Filter {
   const glProgram = GlProgram.from({
     vertex: defaultFilterVert,
     fragment: RECOLOR_GLSL_FRAG,
@@ -204,6 +226,7 @@ export function createRecolorFilter(maskTexture: Texture, colors: HeroColors): F
         uColorHair: { value: new Float32Array(hexToRgbNormalized(colors.hair)), type: 'vec3<f32>' },
         uColorSkin: { value: new Float32Array(hexToRgbNormalized(colors.skin)), type: 'vec3<f32>' },
         uColorEye: { value: new Float32Array(hexToRgbNormalized(colors.eye)), type: 'vec3<f32>' },
+        uPainted: { value: painted ? 1 : 0, type: 'f32' },
       },
       uMaskTexture: maskTexture.source,
       uMaskSampler: maskTexture.source.style,
@@ -230,18 +253,20 @@ export class AtlasRecolorBaker {
   private readonly container: Container;
   private readonly sprite: Sprite;
 
-  constructor(diffuseTexture: Texture, maskTexture: Texture, initialColors: HeroColors) {
-    this.filter = createRecolorFilter(maskTexture, initialColors);
+  constructor(diffuseTexture: Texture, maskTexture: Texture, initialColors: HeroColors, painted = false) {
+    this.filter = createRecolorFilter(maskTexture, initialColors, painted);
     this.sprite = new Sprite(diffuseTexture);
     this.container = new Container();
     this.container.addChild(this.sprite);
     this.container.filters = [this.filter];
   }
 
-  bake(renderer: Renderer, colors: HeroColors, target: RenderTexture): number {
+  /** With `x`, the picture is added to what the target already holds. */
+  bake(renderer: Renderer, colors: HeroColors, target: RenderTexture, x = 0): number {
     const t0 = performance.now();
     updateRecolorFilterColors(this.filter, colors);
-    renderer.render({ container: this.container, target, clear: true });
+    this.sprite.x = x;
+    renderer.render({ container: this.container, target, clear: x === 0 });
     return performance.now() - t0;
   }
 

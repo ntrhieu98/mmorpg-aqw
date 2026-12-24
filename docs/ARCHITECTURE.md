@@ -19,7 +19,7 @@ mmorpg-aqw/
 ├── docker-compose.yml            # Local PostgreSQL 16 + Redis 7 (+ optional MinIO/R2 emulator)
 ├── docs/
 │   ├── ARCHITECTURE.md           # System design, schema budgets, licensing, infra
-│   ├── ART_DIRECTION.md          # HD Inked-Vector Visual Style Bible & shader rules
+│   ├── ART_DIRECTION.md          # HD Painted Visual Style Bible & shader rules
 │   └── specs/
 │       ├── COMBAT_FORMULAS.md    # 6 stats, 8 models, caps, mana models, auras, enhancements
 │       ├── ASSET_SCHEMA.md       # Zod asset/map/recolor/Spine contracts + prompt pack

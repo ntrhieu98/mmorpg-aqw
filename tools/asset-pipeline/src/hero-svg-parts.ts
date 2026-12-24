@@ -23,25 +23,25 @@ export interface PartSpec {
   maskSvg: string;
 }
 
-const INK = '#120f1c';
-const BASE = '#a0a0ad';
-const SHADE = '#5b5670';
-const DEEP = '#3b374e';
-const SPEC = '#f2f6ff';
-const DARK = '#2d2838';
-const LEATHER = '#4b372c';
-const LEATHER_SHADE = '#2f211b';
-const STEEL = '#c6cfe3';
-const STEEL_SHADE = '#727c99';
-const STEEL_SPEC = '#f5f8ff';
+export const INK = '#120f1c';
+export const BASE = '#a0a0ad';
+export const SHADE = '#5b5670';
+export const DEEP = '#3b374e';
+export const SPEC = '#f2f6ff';
+export const DARK = '#2d2838';
+export const LEATHER = '#4b372c';
+export const LEATHER_SHADE = '#2f211b';
+export const STEEL = '#c6cfe3';
+export const STEEL_SHADE = '#727c99';
+export const STEEL_SPEC = '#f5f8ff';
 
-const M_BASE = '#ff0000';
-const M_TRIM = '#00ff00';
-const M_ACC = '#0000ff';
-const M_HAIR = '#ffff00';
-const M_SKIN = '#ff00ff';
-const M_EYE = '#00ffff';
-const M_NONE = '#000000';
+export const M_BASE = '#ff0000';
+export const M_TRIM = '#00ff00';
+export const M_ACC = '#0000ff';
+export const M_HAIR = '#ffff00';
+export const M_SKIN = '#ff00ff';
+export const M_EYE = '#00ffff';
+export const M_NONE = '#000000';
 
 /** Variable-weight inked vector path helper (outer thick stroke sits cleanly behind fill). */
 function inkPath(d: string, fill: string, sw: number, isMask: boolean, maskColor: string): string {

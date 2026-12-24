@@ -21,10 +21,14 @@ import {
   type HeroColors,
 } from '@aethelore/shared';
 import { AtlasRecolorBaker, createHitFlashFilter, setHitFlashAmount } from './recolor-shader.js';
-import { HERO_RIGS } from './rigs/index.js';
+import { HERO_PARTS } from './rigs/hero-parts.js';
+import { HERO_RIGS, modularRig } from './rigs/index.js';
 import { SkeletalHero } from './skeletal-hero.js';
 import type { RigData } from './skeleton.js';
 
+/** Key of the baked parts atlas, next to the gear set keys. */
+const MODULAR = 'modular';
+const MODULAR_HEIGHT = 186;
 const DEATH_SECONDS = 0.7;
 /** After this long a death may be ended by setBaseLoop (the hero respawned). */
 const DEATH_HOLD_SECONDS = 1.5;
@@ -40,28 +44,39 @@ interface HdHeroSet {
 export interface HeroAssetBundle {
   /** Keyed by GearSetPreset.heroKey. */
   sets: Record<string, HdHeroSet>;
+  /** Parts of the paper-doll items, or null where heroes still wear whole-set art. */
+  modular: HdHeroSet | null;
   baker: AtlasRecolorBaker;
   destroy: () => void;
 }
 
-export async function loadHeroAssetBundle(initialColors: HeroColors): Promise<HeroAssetBundle> {
-  const entries = await Promise.all(
-    GEAR_SET_PRESETS.map(async ({ heroKey, displayHeight }) => {
-      const rig = HERO_RIGS[heroKey];
-      const [diffuse, mask] = await Promise.all([
-        Assets.load<Texture>(rig?.diffuse ?? `/assets/heroes/${heroKey}_diffuse.png`),
-        Assets.load<Texture>(rig?.mask ?? `/assets/heroes/${heroKey}_mask.png`),
-      ]);
-      mask.source.scaleMode = 'nearest';
-      const set: HdHeroSet = { diffuse, rig, baker: new AtlasRecolorBaker(diffuse, mask, initialColors), displayHeight };
-      return [heroKey, set] as const;
-    }),
-  );
+async function loadSet(heroKey: string, rig: RigData | undefined, displayHeight: number, colors: HeroColors): Promise<HdHeroSet> {
+  const [diffuse, mask] = await Promise.all([
+    Assets.load<Texture>(rig?.diffuse ?? `/assets/heroes/${heroKey}_diffuse.png`),
+    Assets.load<Texture>(rig?.mask ?? `/assets/heroes/${heroKey}_mask.png`),
+  ]);
+  mask.source.scaleMode = 'nearest';
+  return { diffuse, rig, baker: new AtlasRecolorBaker(diffuse, mask, colors), displayHeight };
+}
+
+/** `withParts` turns on mixing items; only /preview does until the pilot art is approved. */
+export async function loadHeroAssetBundle(initialColors: HeroColors, withParts = false): Promise<HeroAssetBundle> {
+  const [entries, modular] = await Promise.all([
+    Promise.all(
+      GEAR_SET_PRESETS.map(
+        async ({ heroKey, displayHeight }) =>
+          [heroKey, await loadSet(heroKey, HERO_RIGS[heroKey], displayHeight, initialColors)] as const,
+      ),
+    ),
+    withParts ? loadSet(MODULAR, HERO_PARTS, MODULAR_HEIGHT, initialColors) : null,
+  ]);
   return {
     sets: Object.fromEntries(entries),
+    modular,
     baker: entries[0]![1].baker,
     destroy() {
       for (const [, set] of entries) set.baker.destroy();
+      modular?.baker.destroy();
     },
   };
 }
@@ -78,7 +93,7 @@ export class SpinePaperDollRig {
   private readonly hitFlashFilter;
   /** One baked picture per set this hero has worn, created on first use. */
   private readonly baked = new Map<string, { texture: RenderTexture; colors: string }>();
-  private readonly skeletons = new Map<string, SkeletalHero>();
+  private readonly skeletons = new Map<RigData, SkeletalHero>();
   /** The skeleton of the current gear set, or null while the flat sprite is shown. */
   private skeletal: SkeletalHero | null = null;
   private readonly fadeFilter = new AlphaFilter();
@@ -107,9 +122,9 @@ export class SpinePaperDollRig {
     this.renderer = renderer;
     this.root = new Container();
 
-    this.shadowGfx = new Graphics()
-      .ellipse(0, 2, 46, 14)
-      .fill({ color: 0x090612, alpha: 0.48 });
+    this.shadowGfx = new Graphics();
+    // Stacked ellipses give the soft edge without a blur filter.
+    for (const k of [1.15, 1, 0.85, 0.7]) this.shadowGfx.ellipse(0, 2, 46 * k, 11 * k).fill({ color: 0x090612, alpha: 0.18 });
     this.root.addChild(this.shadowGfx);
 
     this.auraRing = new Graphics();
@@ -154,8 +169,11 @@ export class SpinePaperDollRig {
   }
 
   applyAppearance(appearance: HeroAppearance): number {
-    const { heroKey } = gearSetForAppearance(appearance);
-    const setMeta = this.bundle.sets[heroKey]!;
+    const outfit = this.bundle.modular && modularRig(appearance);
+    // shortcut: each hero bakes the atlas of all parts, load and bake per item once there are more than the pilot's 8.
+    const heroKey = outfit ? MODULAR : gearSetForAppearance(appearance).heroKey;
+    const setMeta = outfit ? this.bundle.modular! : this.bundle.sets[heroKey]!;
+    const rig = outfit ?? setMeta.rig;
     const cKey = JSON.stringify(appearance.colors);
 
     let baked = this.baked.get(heroKey);
@@ -170,11 +188,11 @@ export class SpinePaperDollRig {
     }
 
     let skeletal: SkeletalHero | null = null;
-    if (setMeta.rig) {
-      skeletal = this.skeletons.get(heroKey) ?? null;
+    if (rig) {
+      skeletal = this.skeletons.get(rig) ?? null;
       if (!skeletal) {
-        skeletal = new SkeletalHero(setMeta.rig, baked.texture);
-        this.skeletons.set(heroKey, skeletal);
+        skeletal = new SkeletalHero(rig, baked.texture);
+        this.skeletons.set(rig, skeletal);
       }
     }
     if (skeletal !== this.skeletal) {
@@ -187,7 +205,7 @@ export class SpinePaperDollRig {
       this.spritePivot.rotation = 0;
     }
     if (!skeletal) this.heroSprite.texture = baked.texture;
-    const baseFit = setMeta.displayHeight / Math.max(1, setMeta.rig?.height ?? setMeta.diffuse.height);
+    const baseFit = setMeta.displayHeight / Math.max(1, rig?.height ?? setMeta.diffuse.height);
     this.bodyScaleX = baseFit * (appearance.bodyType === 'B' ? 0.93 : 1.0);
     this.bodyScaleY = baseFit * (appearance.bodyType === 'B' ? 0.96 : 1.0);
     this.nameplate.position.set(0, -(setMeta.displayHeight + 10));

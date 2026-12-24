@@ -176,7 +176,7 @@ const RAW_ITEMS: ItemVisual[] = [
     rarity: 'rare',
     slotAttachments: { helm_overlay: 'helm_vanguard' },
     hideHairFront: true,
-    hideHairBack: false,
+    hideHairBack: true,
     recolorable: { base: true, trim: true, acc: true },
   },
   {
@@ -186,7 +186,7 @@ const RAW_ITEMS: ItemVisual[] = [
     setId: 'arcanist_mage',
     rarity: 'epic',
     slotAttachments: { helm_overlay: 'helm_arcanist' },
-    hideHairFront: false,
+    hideHairFront: true,
     hideHairBack: false,
     recolorable: { base: true, trim: true, acc: true },
   },
