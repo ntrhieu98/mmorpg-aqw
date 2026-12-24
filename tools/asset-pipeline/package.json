@@ -1,0 +1,17 @@
+{
+  "name": "@aethelore/asset-pipeline",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "assets:build": "tsx src/build-assets.ts",
+    "assets:validate": "tsx src/validate-assets.ts",
+    "build": "tsc --noEmit",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@aethelore/shared": "workspace:*",
+    "sharp": "^0.34.1",
+    "zod": "^4.6.7"
+  }
+}

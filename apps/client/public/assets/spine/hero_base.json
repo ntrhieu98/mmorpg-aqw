@@ -1,0 +1,2159 @@
+{
+  "skeleton": {
+    "hash": "aethelore-hero-v2",
+    "spine": "4.3.16",
+    "x": -120,
+    "y": -12,
+    "width": 240,
+    "height": 220,
+    "images": "./parts/"
+  },
+  "bones": [
+    {
+      "name": "root"
+    },
+    {
+      "name": "aura_bone",
+      "parent": "root",
+      "x": 0,
+      "y": 2
+    },
+    {
+      "name": "pet_bone",
+      "parent": "root",
+      "x": -84,
+      "y": 148
+    },
+    {
+      "name": "hips",
+      "parent": "root",
+      "x": 0,
+      "y": 86
+    },
+    {
+      "name": "leg_back",
+      "parent": "hips",
+      "x": 14,
+      "y": -6,
+      "rotation": 10,
+      "length": 38
+    },
+    {
+      "name": "shin_back",
+      "parent": "leg_back",
+      "x": 0,
+      "y": -36,
+      "rotation": -8,
+      "length": 34
+    },
+    {
+      "name": "boot_back",
+      "parent": "shin_back",
+      "x": 0,
+      "y": -32,
+      "rotation": -2,
+      "length": 20
+    },
+    {
+      "name": "leg_front",
+      "parent": "hips",
+      "x": -12,
+      "y": -6,
+      "rotation": -8,
+      "length": 38
+    },
+    {
+      "name": "shin_front",
+      "parent": "leg_front",
+      "x": 0,
+      "y": -36,
+      "rotation": 6,
+      "length": 34
+    },
+    {
+      "name": "boot_front",
+      "parent": "shin_front",
+      "x": 0,
+      "y": -32,
+      "rotation": 2,
+      "length": 20
+    },
+    {
+      "name": "torso",
+      "parent": "hips",
+      "x": 0,
+      "y": 6,
+      "length": 50
+    },
+    {
+      "name": "cape_root",
+      "parent": "torso",
+      "x": -10,
+      "y": 42,
+      "length": 38
+    },
+    {
+      "name": "cape_mid",
+      "parent": "cape_root",
+      "x": -24,
+      "y": -34,
+      "length": 38
+    },
+    {
+      "name": "cape_tip",
+      "parent": "cape_mid",
+      "x": -20,
+      "y": -34,
+      "length": 32
+    },
+    {
+      "name": "shoulder_back",
+      "parent": "torso",
+      "x": 24,
+      "y": 41,
+      "length": 18
+    },
+    {
+      "name": "arm_back",
+      "parent": "shoulder_back",
+      "x": 4,
+      "y": -5,
+      "rotation": 12,
+      "length": 25
+    },
+    {
+      "name": "forearm_back",
+      "parent": "arm_back",
+      "x": 2,
+      "y": -23,
+      "rotation": -16,
+      "length": 24
+    },
+    {
+      "name": "offhand",
+      "parent": "forearm_back",
+      "x": 6,
+      "y": -16,
+      "rotation": 4,
+      "length": 24
+    },
+    {
+      "name": "neck",
+      "parent": "torso",
+      "x": 2,
+      "y": 49,
+      "length": 10
+    },
+    {
+      "name": "head",
+      "parent": "neck",
+      "x": 2,
+      "y": 7,
+      "length": 36
+    },
+    {
+      "name": "hair_back_bone",
+      "parent": "head",
+      "x": -10,
+      "y": 18,
+      "length": 24
+    },
+    {
+      "name": "hair_back_tip",
+      "parent": "hair_back_bone",
+      "x": -8,
+      "y": -22,
+      "length": 22
+    },
+    {
+      "name": "shoulder_front",
+      "parent": "torso",
+      "x": -24,
+      "y": 41,
+      "length": 18
+    },
+    {
+      "name": "arm_front",
+      "parent": "shoulder_front",
+      "x": -2,
+      "y": -6,
+      "rotation": -14,
+      "length": 25
+    },
+    {
+      "name": "forearm_front",
+      "parent": "arm_front",
+      "x": 2,
+      "y": -23,
+      "rotation": 18,
+      "length": 24
+    },
+    {
+      "name": "weapon_hand",
+      "parent": "forearm_front",
+      "x": 4,
+      "y": -20,
+      "rotation": -124,
+      "length": 96
+    }
+  ],
+  "slots": [
+    {
+      "name": "aura_ground",
+      "bone": "aura_bone",
+      "attachment": "aura_ring",
+      "blend": "additive"
+    },
+    {
+      "name": "pet_anchor",
+      "bone": "pet_bone",
+      "attachment": "pet_wisp"
+    },
+    {
+      "name": "cape_back",
+      "bone": "cape_root",
+      "attachment": "cape_vanguard"
+    },
+    {
+      "name": "hair_back",
+      "bone": "hair_back_bone",
+      "attachment": "hair_back_hero"
+    },
+    {
+      "name": "weapon_offhand",
+      "bone": "offhand",
+      "attachment": "offhand_vanguard_shield"
+    },
+    {
+      "name": "arm_back",
+      "bone": "arm_back",
+      "attachment": "arm_vanguard"
+    },
+    {
+      "name": "forearm_back",
+      "bone": "forearm_back",
+      "attachment": "forearm_vanguard"
+    },
+    {
+      "name": "shoulder_back",
+      "bone": "shoulder_back",
+      "attachment": "shoulder_vanguard"
+    },
+    {
+      "name": "leg_back",
+      "bone": "leg_back",
+      "attachment": "leg_vanguard"
+    },
+    {
+      "name": "shin_back",
+      "bone": "shin_back",
+      "attachment": "shin_vanguard"
+    },
+    {
+      "name": "boot_back",
+      "bone": "boot_back",
+      "attachment": "boot_vanguard"
+    },
+    {
+      "name": "body_torso",
+      "bone": "torso",
+      "attachment": "torso_vanguard"
+    },
+    {
+      "name": "belt_hips",
+      "bone": "hips",
+      "attachment": "belt_vanguard"
+    },
+    {
+      "name": "leg_front",
+      "bone": "leg_front",
+      "attachment": "leg_vanguard"
+    },
+    {
+      "name": "shin_front",
+      "bone": "shin_front",
+      "attachment": "shin_vanguard"
+    },
+    {
+      "name": "boot_front",
+      "bone": "boot_front",
+      "attachment": "boot_vanguard"
+    },
+    {
+      "name": "head_base",
+      "bone": "head",
+      "attachment": "head_base"
+    },
+    {
+      "name": "eyes",
+      "bone": "head",
+      "attachment": "eyes_hero"
+    },
+    {
+      "name": "mouth",
+      "bone": "head",
+      "attachment": "mouth_hero"
+    },
+    {
+      "name": "hair_front",
+      "bone": "head",
+      "attachment": "hair_front_hero"
+    },
+    {
+      "name": "helm_overlay",
+      "bone": "head",
+      "attachment": "helm_vanguard"
+    },
+    {
+      "name": "shoulder_front",
+      "bone": "shoulder_front",
+      "attachment": "shoulder_vanguard"
+    },
+    {
+      "name": "arm_front",
+      "bone": "arm_front",
+      "attachment": "arm_vanguard"
+    },
+    {
+      "name": "forearm_front",
+      "bone": "forearm_front",
+      "attachment": "forearm_vanguard"
+    },
+    {
+      "name": "weapon_main",
+      "bone": "weapon_hand",
+      "attachment": "weapon_vanguard"
+    }
+  ],
+  "constraints": [
+    {
+      "name": "cape_physics",
+      "type": "physics",
+      "order": 0,
+      "bone": "cape_root",
+      "rotate": 0.72,
+      "inertia": 0.68,
+      "strength": 88,
+      "damping": 0.84,
+      "mass": 1.15,
+      "wind": 0.42,
+      "gravity": 0.14,
+      "mix": 0.9
+    },
+    {
+      "name": "hair_physics",
+      "type": "physics",
+      "order": 1,
+      "bone": "hair_back_bone",
+      "rotate": 0.52,
+      "inertia": 0.55,
+      "strength": 112,
+      "damping": 0.85,
+      "mass": 0.8,
+      "wind": 0.28,
+      "gravity": 0.1,
+      "mix": 0.78
+    }
+  ],
+  "skins": [
+    {
+      "name": "default",
+      "attachments": {
+        "aura_ground": {
+          "aura_ring": {
+            "name": "aura_ring",
+            "x": 0,
+            "y": 0,
+            "width": 120,
+            "height": 41
+          }
+        },
+        "pet_anchor": {
+          "pet_wisp": {
+            "name": "pet_wisp",
+            "x": 0,
+            "y": 0,
+            "width": 56,
+            "height": 56
+          }
+        },
+        "cape_back": {
+          "cape_vanguard": {
+            "name": "cape_vanguard",
+            "x": -48,
+            "y": -48,
+            "width": 109,
+            "height": 130
+          },
+          "cape_arcanist": {
+            "name": "cape_arcanist",
+            "x": -44,
+            "y": -48,
+            "width": 105,
+            "height": 130
+          },
+          "cape_dreadlord": {
+            "name": "cape_dreadlord",
+            "x": -14,
+            "y": -4,
+            "width": 160,
+            "height": 130
+          }
+        },
+        "hair_back": {
+          "hair_back_hero": {
+            "name": "hair_back_hero",
+            "x": -24,
+            "y": 18,
+            "width": 56,
+            "height": 64
+          }
+        },
+        "weapon_offhand": {
+          "offhand_vanguard_shield": {
+            "name": "offhand_vanguard_shield",
+            "x": 12,
+            "y": -16,
+            "width": 56,
+            "height": 73
+          },
+          "offhand_arcanist_tome": {
+            "name": "offhand_arcanist_tome",
+            "x": 12,
+            "y": -16,
+            "width": 48,
+            "height": 57
+          },
+          "offhand_dreadlord_buckler": {
+            "name": "offhand_dreadlord_buckler",
+            "x": 12,
+            "y": -16,
+            "width": 50,
+            "height": 62
+          }
+        },
+        "arm_back": {
+          "arm_vanguard": {
+            "name": "arm_vanguard",
+            "x": 0,
+            "y": -14,
+            "width": 28,
+            "height": 36
+          },
+          "arm_arcanist": {
+            "name": "arm_arcanist",
+            "x": 0,
+            "y": -14,
+            "width": 29,
+            "height": 36
+          },
+          "arm_dreadlord": {
+            "name": "arm_dreadlord",
+            "x": 0,
+            "y": -14,
+            "width": 29,
+            "height": 36
+          }
+        },
+        "forearm_back": {
+          "forearm_vanguard": {
+            "name": "forearm_vanguard",
+            "x": 2,
+            "y": -14,
+            "width": 28,
+            "height": 37
+          },
+          "forearm_arcanist": {
+            "name": "forearm_arcanist",
+            "x": 2,
+            "y": -14,
+            "width": 30,
+            "height": 37
+          },
+          "forearm_dreadlord": {
+            "name": "forearm_dreadlord",
+            "x": 2,
+            "y": -14,
+            "width": 30,
+            "height": 38
+          }
+        },
+        "shoulder_back": {
+          "shoulder_vanguard": {
+            "name": "shoulder_vanguard",
+            "x": -2,
+            "y": 8,
+            "width": 51,
+            "height": 43
+          },
+          "shoulder_arcanist": {
+            "name": "shoulder_arcanist",
+            "x": -2,
+            "y": 8,
+            "width": 51,
+            "height": 43
+          },
+          "shoulder_dreadlord": {
+            "name": "shoulder_dreadlord",
+            "x": -2,
+            "y": 10,
+            "width": 60,
+            "height": 51
+          }
+        },
+        "leg_back": {
+          "leg_vanguard": {
+            "name": "leg_vanguard",
+            "x": 0,
+            "y": -18,
+            "width": 31,
+            "height": 43
+          },
+          "leg_arcanist": {
+            "name": "leg_arcanist",
+            "x": 0,
+            "y": -18,
+            "width": 29,
+            "height": 43
+          },
+          "leg_dreadlord": {
+            "name": "leg_dreadlord",
+            "x": 0,
+            "y": -18,
+            "width": 32,
+            "height": 43
+          }
+        },
+        "shin_back": {
+          "shin_vanguard": {
+            "name": "shin_vanguard",
+            "x": 2,
+            "y": -16,
+            "width": 32,
+            "height": 42
+          },
+          "shin_arcanist": {
+            "name": "shin_arcanist",
+            "x": 2,
+            "y": -16,
+            "width": 30,
+            "height": 42
+          },
+          "shin_dreadlord": {
+            "name": "shin_dreadlord",
+            "x": 2,
+            "y": -16,
+            "width": 33,
+            "height": 43
+          }
+        },
+        "boot_back": {
+          "boot_vanguard": {
+            "name": "boot_vanguard",
+            "x": 12,
+            "y": -2,
+            "width": 41,
+            "height": 24
+          },
+          "boot_arcanist": {
+            "name": "boot_arcanist",
+            "x": 12,
+            "y": -2,
+            "width": 41,
+            "height": 24
+          },
+          "boot_dreadlord": {
+            "name": "boot_dreadlord",
+            "x": 12,
+            "y": -2,
+            "width": 43,
+            "height": 25
+          }
+        },
+        "body_torso": {
+          "torso_vanguard": {
+            "name": "torso_vanguard",
+            "x": 2,
+            "y": 26,
+            "width": 68,
+            "height": 67
+          },
+          "torso_arcanist": {
+            "name": "torso_arcanist",
+            "x": 2,
+            "y": 26,
+            "width": 70,
+            "height": 70
+          },
+          "torso_dreadlord": {
+            "name": "torso_dreadlord",
+            "x": 2,
+            "y": 26,
+            "width": 74,
+            "height": 69
+          }
+        },
+        "belt_hips": {
+          "belt_vanguard": {
+            "name": "belt_vanguard",
+            "x": 2,
+            "y": -16,
+            "width": 68,
+            "height": 57
+          },
+          "belt_arcanist": {
+            "name": "belt_arcanist",
+            "x": 2,
+            "y": -22,
+            "width": 76,
+            "height": 67
+          },
+          "belt_dreadlord": {
+            "name": "belt_dreadlord",
+            "x": 2,
+            "y": -18,
+            "width": 72,
+            "height": 61
+          }
+        },
+        "leg_front": {
+          "leg_vanguard": {
+            "name": "leg_vanguard",
+            "x": 0,
+            "y": -18,
+            "width": 31,
+            "height": 43
+          },
+          "leg_arcanist": {
+            "name": "leg_arcanist",
+            "x": 0,
+            "y": -18,
+            "width": 29,
+            "height": 43
+          },
+          "leg_dreadlord": {
+            "name": "leg_dreadlord",
+            "x": 0,
+            "y": -18,
+            "width": 32,
+            "height": 43
+          }
+        },
+        "shin_front": {
+          "shin_vanguard": {
+            "name": "shin_vanguard",
+            "x": 2,
+            "y": -16,
+            "width": 32,
+            "height": 42
+          },
+          "shin_arcanist": {
+            "name": "shin_arcanist",
+            "x": 2,
+            "y": -16,
+            "width": 30,
+            "height": 42
+          },
+          "shin_dreadlord": {
+            "name": "shin_dreadlord",
+            "x": 2,
+            "y": -16,
+            "width": 33,
+            "height": 43
+          }
+        },
+        "boot_front": {
+          "boot_vanguard": {
+            "name": "boot_vanguard",
+            "x": 12,
+            "y": -2,
+            "width": 41,
+            "height": 24
+          },
+          "boot_arcanist": {
+            "name": "boot_arcanist",
+            "x": 12,
+            "y": -2,
+            "width": 41,
+            "height": 24
+          },
+          "boot_dreadlord": {
+            "name": "boot_dreadlord",
+            "x": 12,
+            "y": -2,
+            "width": 43,
+            "height": 25
+          }
+        },
+        "head_base": {
+          "head_base": {
+            "name": "head_base",
+            "x": 0,
+            "y": 26,
+            "width": 50,
+            "height": 54
+          }
+        },
+        "eyes": {
+          "eyes_hero": {
+            "name": "eyes_hero",
+            "x": 12,
+            "y": 27,
+            "width": 38,
+            "height": 20
+          }
+        },
+        "mouth": {
+          "mouth_hero": {
+            "name": "mouth_hero",
+            "x": 13,
+            "y": 12,
+            "width": 24,
+            "height": 12
+          }
+        },
+        "hair_front": {
+          "hair_front_hero": {
+            "name": "hair_front_hero",
+            "x": -2,
+            "y": 46,
+            "width": 71,
+            "height": 60
+          }
+        },
+        "helm_overlay": {
+          "helm_vanguard": {
+            "name": "helm_vanguard",
+            "x": -4,
+            "y": 34,
+            "width": 76,
+            "height": 76
+          },
+          "helm_arcanist": {
+            "name": "helm_arcanist",
+            "x": -6,
+            "y": 56,
+            "width": 108,
+            "height": 87
+          },
+          "helm_dreadlord": {
+            "name": "helm_dreadlord",
+            "x": -2,
+            "y": 38,
+            "width": 100,
+            "height": 91
+          }
+        },
+        "shoulder_front": {
+          "shoulder_vanguard": {
+            "name": "shoulder_vanguard",
+            "x": -2,
+            "y": 8,
+            "width": 51,
+            "height": 43
+          },
+          "shoulder_arcanist": {
+            "name": "shoulder_arcanist",
+            "x": -2,
+            "y": 8,
+            "width": 51,
+            "height": 43
+          },
+          "shoulder_dreadlord": {
+            "name": "shoulder_dreadlord",
+            "x": -2,
+            "y": 10,
+            "width": 60,
+            "height": 51
+          }
+        },
+        "arm_front": {
+          "arm_vanguard": {
+            "name": "arm_vanguard",
+            "x": 0,
+            "y": -14,
+            "width": 28,
+            "height": 36
+          },
+          "arm_arcanist": {
+            "name": "arm_arcanist",
+            "x": 0,
+            "y": -14,
+            "width": 29,
+            "height": 36
+          },
+          "arm_dreadlord": {
+            "name": "arm_dreadlord",
+            "x": 0,
+            "y": -14,
+            "width": 29,
+            "height": 36
+          }
+        },
+        "forearm_front": {
+          "forearm_vanguard": {
+            "name": "forearm_vanguard",
+            "x": 2,
+            "y": -14,
+            "width": 28,
+            "height": 37
+          },
+          "forearm_arcanist": {
+            "name": "forearm_arcanist",
+            "x": 2,
+            "y": -14,
+            "width": 30,
+            "height": 37
+          },
+          "forearm_dreadlord": {
+            "name": "forearm_dreadlord",
+            "x": 2,
+            "y": -14,
+            "width": 30,
+            "height": 38
+          }
+        },
+        "weapon_main": {
+          "weapon_vanguard": {
+            "name": "weapon_vanguard",
+            "x": 0,
+            "y": 88,
+            "width": 51,
+            "height": 168
+          },
+          "weapon_arcanist": {
+            "name": "weapon_arcanist",
+            "x": 0,
+            "y": 88,
+            "width": 66,
+            "height": 172
+          },
+          "weapon_dreadlord": {
+            "name": "weapon_dreadlord",
+            "x": 0,
+            "y": 92,
+            "width": 68,
+            "height": 178
+          }
+        }
+      }
+    }
+  ],
+  "events": {},
+  "animations": {
+    "idle": {
+      "bones": {
+        "torso": {
+          "translate": [
+            {
+              "time": 0,
+              "y": 0
+            },
+            {
+              "time": 0.8,
+              "y": 2.8
+            },
+            {
+              "time": 1.6,
+              "y": 0
+            }
+          ],
+          "rotate": [
+            {
+              "time": 0,
+              "value": 0
+            },
+            {
+              "time": 0.8,
+              "value": 1.4
+            },
+            {
+              "time": 1.6,
+              "value": 0
+            }
+          ]
+        },
+        "head": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": 0
+            },
+            {
+              "time": 0.8,
+              "value": -1.8
+            },
+            {
+              "time": 1.6,
+              "value": 0
+            }
+          ]
+        },
+        "arm_front": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": 0
+            },
+            {
+              "time": 0.8,
+              "value": 4.5
+            },
+            {
+              "time": 1.6,
+              "value": 0
+            }
+          ]
+        },
+        "forearm_front": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": 0
+            },
+            {
+              "time": 0.8,
+              "value": 4
+            },
+            {
+              "time": 1.6,
+              "value": 0
+            }
+          ]
+        },
+        "arm_back": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": 0
+            },
+            {
+              "time": 0.8,
+              "value": -4.5
+            },
+            {
+              "time": 1.6,
+              "value": 0
+            }
+          ]
+        },
+        "cape_root": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": -2
+            },
+            {
+              "time": 0.8,
+              "value": -7
+            },
+            {
+              "time": 1.6,
+              "value": -2
+            }
+          ]
+        },
+        "pet_bone": {
+          "translate": [
+            {
+              "time": 0,
+              "y": 0
+            },
+            {
+              "time": 0.8,
+              "y": 12
+            },
+            {
+              "time": 1.6,
+              "y": 0
+            }
+          ]
+        }
+      }
+    },
+    "walk": {
+      "bones": {
+        "hips": {
+          "translate": [
+            {
+              "time": 0,
+              "y": 0
+            },
+            {
+              "time": 0.18,
+              "y": 4.5
+            },
+            {
+              "time": 0.36,
+              "y": 0
+            },
+            {
+              "time": 0.54,
+              "y": 4.5
+            },
+            {
+              "time": 0.72,
+              "y": 0
+            }
+          ]
+        },
+        "torso": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": -4
+            },
+            {
+              "time": 0.36,
+              "value": -6
+            },
+            {
+              "time": 0.72,
+              "value": -4
+            }
+          ]
+        },
+        "leg_front": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": 24
+            },
+            {
+              "time": 0.36,
+              "value": -18
+            },
+            {
+              "time": 0.72,
+              "value": 24
+            }
+          ]
+        },
+        "shin_front": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": -12
+            },
+            {
+              "time": 0.18,
+              "value": -24
+            },
+            {
+              "time": 0.36,
+              "value": -6
+            },
+            {
+              "time": 0.72,
+              "value": -12
+            }
+          ]
+        },
+        "leg_back": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": -20
+            },
+            {
+              "time": 0.36,
+              "value": 24
+            },
+            {
+              "time": 0.72,
+              "value": -20
+            }
+          ]
+        },
+        "shin_back": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": -6
+            },
+            {
+              "time": 0.36,
+              "value": -16
+            },
+            {
+              "time": 0.54,
+              "value": -26
+            },
+            {
+              "time": 0.72,
+              "value": -6
+            }
+          ]
+        },
+        "arm_front": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": -12
+            },
+            {
+              "time": 0.36,
+              "value": 18
+            },
+            {
+              "time": 0.72,
+              "value": -12
+            }
+          ]
+        },
+        "forearm_front": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": 8
+            },
+            {
+              "time": 0.36,
+              "value": 16
+            },
+            {
+              "time": 0.72,
+              "value": 8
+            }
+          ]
+        },
+        "arm_back": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": 16
+            },
+            {
+              "time": 0.36,
+              "value": -14
+            },
+            {
+              "time": 0.72,
+              "value": 16
+            }
+          ]
+        },
+        "cape_root": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": -12
+            },
+            {
+              "time": 0.36,
+              "value": -20
+            },
+            {
+              "time": 0.72,
+              "value": -12
+            }
+          ]
+        }
+      }
+    },
+    "run": {
+      "bones": {
+        "hips": {
+          "translate": [
+            {
+              "time": 0,
+              "y": -3
+            },
+            {
+              "time": 0.13,
+              "y": 8
+            },
+            {
+              "time": 0.26,
+              "y": -3
+            },
+            {
+              "time": 0.39,
+              "y": 8
+            },
+            {
+              "time": 0.52,
+              "y": -3
+            }
+          ]
+        },
+        "torso": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": -12
+            },
+            {
+              "time": 0.26,
+              "value": -16
+            },
+            {
+              "time": 0.52,
+              "value": -12
+            }
+          ]
+        },
+        "head": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": 9
+            },
+            {
+              "time": 0.26,
+              "value": 12
+            },
+            {
+              "time": 0.52,
+              "value": 9
+            }
+          ]
+        },
+        "leg_front": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": 42
+            },
+            {
+              "time": 0.26,
+              "value": -34
+            },
+            {
+              "time": 0.52,
+              "value": 42
+            }
+          ]
+        },
+        "shin_front": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": -24
+            },
+            {
+              "time": 0.13,
+              "value": -44
+            },
+            {
+              "time": 0.26,
+              "value": -10
+            },
+            {
+              "time": 0.52,
+              "value": -24
+            }
+          ]
+        },
+        "leg_back": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": -34
+            },
+            {
+              "time": 0.26,
+              "value": 42
+            },
+            {
+              "time": 0.52,
+              "value": -34
+            }
+          ]
+        },
+        "shin_back": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": -12
+            },
+            {
+              "time": 0.26,
+              "value": -26
+            },
+            {
+              "time": 0.39,
+              "value": -44
+            },
+            {
+              "time": 0.52,
+              "value": -12
+            }
+          ]
+        },
+        "arm_front": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": -24
+            },
+            {
+              "time": 0.26,
+              "value": 26
+            },
+            {
+              "time": 0.52,
+              "value": -24
+            }
+          ]
+        },
+        "forearm_front": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": 20
+            },
+            {
+              "time": 0.26,
+              "value": 30
+            },
+            {
+              "time": 0.52,
+              "value": 20
+            }
+          ]
+        },
+        "arm_back": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": 28
+            },
+            {
+              "time": 0.26,
+              "value": -22
+            },
+            {
+              "time": 0.52,
+              "value": 28
+            }
+          ]
+        },
+        "cape_root": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": -24
+            },
+            {
+              "time": 0.26,
+              "value": -34
+            },
+            {
+              "time": 0.52,
+              "value": -24
+            }
+          ]
+        }
+      }
+    },
+    "auto_attack_1": {
+      "bones": {
+        "torso": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": 0
+            },
+            {
+              "time": 0.12,
+              "value": 14
+            },
+            {
+              "time": 0.24,
+              "value": -16
+            },
+            {
+              "time": 0.45,
+              "value": 0
+            }
+          ]
+        },
+        "shoulder_front": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": 0
+            },
+            {
+              "time": 0.12,
+              "value": 28
+            },
+            {
+              "time": 0.24,
+              "value": -18
+            },
+            {
+              "time": 0.45,
+              "value": 0
+            }
+          ]
+        },
+        "arm_front": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": 0
+            },
+            {
+              "time": 0.12,
+              "value": 112
+            },
+            {
+              "time": 0.24,
+              "value": -24
+            },
+            {
+              "time": 0.45,
+              "value": 0
+            }
+          ]
+        },
+        "forearm_front": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": 0
+            },
+            {
+              "time": 0.12,
+              "value": 26
+            },
+            {
+              "time": 0.24,
+              "value": -16
+            },
+            {
+              "time": 0.45,
+              "value": 0
+            }
+          ]
+        },
+        "weapon_hand": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": 0
+            },
+            {
+              "time": 0.12,
+              "value": 120
+            },
+            {
+              "time": 0.24,
+              "value": 18
+            },
+            {
+              "time": 0.45,
+              "value": 0
+            }
+          ]
+        }
+      }
+    },
+    "auto_attack_2": {
+      "bones": {
+        "torso": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": 0
+            },
+            {
+              "time": 0.14,
+              "value": -12
+            },
+            {
+              "time": 0.28,
+              "value": 16
+            },
+            {
+              "time": 0.48,
+              "value": 0
+            }
+          ]
+        },
+        "arm_front": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": 0
+            },
+            {
+              "time": 0.14,
+              "value": -34
+            },
+            {
+              "time": 0.28,
+              "value": 98
+            },
+            {
+              "time": 0.48,
+              "value": 0
+            }
+          ]
+        },
+        "forearm_front": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": 0
+            },
+            {
+              "time": 0.14,
+              "value": -18
+            },
+            {
+              "time": 0.28,
+              "value": 24
+            },
+            {
+              "time": 0.48,
+              "value": 0
+            }
+          ]
+        },
+        "weapon_hand": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": 0
+            },
+            {
+              "time": 0.14,
+              "value": 8
+            },
+            {
+              "time": 0.28,
+              "value": 105
+            },
+            {
+              "time": 0.48,
+              "value": 0
+            }
+          ]
+        },
+        "hips": {
+          "translate": [
+            {
+              "time": 0,
+              "x": 0
+            },
+            {
+              "time": 0.24,
+              "x": 14
+            },
+            {
+              "time": 0.48,
+              "x": 0
+            }
+          ]
+        }
+      }
+    },
+    "cast_spell": {
+      "bones": {
+        "hips": {
+          "translate": [
+            {
+              "time": 0,
+              "y": 0
+            },
+            {
+              "time": 0.2,
+              "y": 8
+            },
+            {
+              "time": 0.42,
+              "y": 5
+            },
+            {
+              "time": 0.58,
+              "y": 0
+            }
+          ]
+        },
+        "torso": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": 0
+            },
+            {
+              "time": 0.2,
+              "value": 10
+            },
+            {
+              "time": 0.42,
+              "value": -6
+            },
+            {
+              "time": 0.58,
+              "value": 0
+            }
+          ]
+        },
+        "arm_front": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": 0
+            },
+            {
+              "time": 0.2,
+              "value": 118
+            },
+            {
+              "time": 0.38,
+              "value": 88
+            },
+            {
+              "time": 0.58,
+              "value": 0
+            }
+          ]
+        },
+        "weapon_hand": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": 0
+            },
+            {
+              "time": 0.2,
+              "value": 110
+            },
+            {
+              "time": 0.38,
+              "value": 96
+            },
+            {
+              "time": 0.58,
+              "value": 0
+            }
+          ]
+        },
+        "arm_back": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": 0
+            },
+            {
+              "time": 0.2,
+              "value": 84
+            },
+            {
+              "time": 0.38,
+              "value": 64
+            },
+            {
+              "time": 0.58,
+              "value": 0
+            }
+          ]
+        },
+        "cape_root": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": -2
+            },
+            {
+              "time": 0.24,
+              "value": -28
+            },
+            {
+              "time": 0.58,
+              "value": -2
+            }
+          ]
+        }
+      }
+    },
+    "heavy_slam": {
+      "bones": {
+        "hips": {
+          "translate": [
+            {
+              "time": 0,
+              "x": 0,
+              "y": 0
+            },
+            {
+              "time": 0.22,
+              "x": -8,
+              "y": 24
+            },
+            {
+              "time": 0.38,
+              "x": 20,
+              "y": -12
+            },
+            {
+              "time": 0.68,
+              "x": 0,
+              "y": 0
+            }
+          ]
+        },
+        "torso": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": 0
+            },
+            {
+              "time": 0.22,
+              "value": 22
+            },
+            {
+              "time": 0.38,
+              "value": -26
+            },
+            {
+              "time": 0.68,
+              "value": 0
+            }
+          ]
+        },
+        "arm_front": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": 0
+            },
+            {
+              "time": 0.22,
+              "value": 138
+            },
+            {
+              "time": 0.38,
+              "value": -38
+            },
+            {
+              "time": 0.68,
+              "value": 0
+            }
+          ]
+        },
+        "weapon_hand": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": 0
+            },
+            {
+              "time": 0.22,
+              "value": 132
+            },
+            {
+              "time": 0.38,
+              "value": 14
+            },
+            {
+              "time": 0.68,
+              "value": 0
+            }
+          ]
+        },
+        "leg_front": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": 0
+            },
+            {
+              "time": 0.22,
+              "value": 28
+            },
+            {
+              "time": 0.38,
+              "value": -16
+            },
+            {
+              "time": 0.68,
+              "value": 0
+            }
+          ]
+        },
+        "shin_front": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": 0
+            },
+            {
+              "time": 0.22,
+              "value": -34
+            },
+            {
+              "time": 0.38,
+              "value": 14
+            },
+            {
+              "time": 0.68,
+              "value": 0
+            }
+          ]
+        }
+      }
+    },
+    "dodge_back": {
+      "bones": {
+        "hips": {
+          "translate": [
+            {
+              "time": 0,
+              "x": 0,
+              "y": 0
+            },
+            {
+              "time": 0.14,
+              "x": -34,
+              "y": 10
+            },
+            {
+              "time": 0.36,
+              "x": 0,
+              "y": 0
+            }
+          ]
+        },
+        "torso": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": 0
+            },
+            {
+              "time": 0.14,
+              "value": 18
+            },
+            {
+              "time": 0.36,
+              "value": 0
+            }
+          ]
+        },
+        "leg_front": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": 0
+            },
+            {
+              "time": 0.14,
+              "value": -26
+            },
+            {
+              "time": 0.36,
+              "value": 0
+            }
+          ]
+        },
+        "cape_root": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": -2
+            },
+            {
+              "time": 0.14,
+              "value": 24
+            },
+            {
+              "time": 0.36,
+              "value": -2
+            }
+          ]
+        }
+      }
+    },
+    "hit_react": {
+      "bones": {
+        "hips": {
+          "translate": [
+            {
+              "time": 0,
+              "x": 0
+            },
+            {
+              "time": 0.08,
+              "x": -14
+            },
+            {
+              "time": 0.28,
+              "x": 0
+            }
+          ]
+        },
+        "torso": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": 0
+            },
+            {
+              "time": 0.08,
+              "value": 16
+            },
+            {
+              "time": 0.28,
+              "value": 0
+            }
+          ]
+        },
+        "head": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": 0
+            },
+            {
+              "time": 0.08,
+              "value": 18
+            },
+            {
+              "time": 0.28,
+              "value": 0
+            }
+          ]
+        }
+      }
+    },
+    "death": {
+      "bones": {
+        "hips": {
+          "translate": [
+            {
+              "time": 0,
+              "x": 0,
+              "y": 0
+            },
+            {
+              "time": 0.35,
+              "x": -10,
+              "y": -20
+            },
+            {
+              "time": 0.85,
+              "x": -34,
+              "y": -68
+            }
+          ],
+          "rotate": [
+            {
+              "time": 0,
+              "value": 0
+            },
+            {
+              "time": 0.35,
+              "value": 26
+            },
+            {
+              "time": 0.85,
+              "value": 84
+            }
+          ]
+        },
+        "arm_front": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": 0
+            },
+            {
+              "time": 0.85,
+              "value": -42
+            }
+          ]
+        },
+        "head": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": 0
+            },
+            {
+              "time": 0.85,
+              "value": -22
+            }
+          ]
+        }
+      }
+    },
+    "emote_dance": {
+      "bones": {
+        "hips": {
+          "translate": [
+            {
+              "time": 0,
+              "y": 0
+            },
+            {
+              "time": 0.35,
+              "y": 10
+            },
+            {
+              "time": 0.7,
+              "y": 0
+            },
+            {
+              "time": 1.05,
+              "y": 10
+            },
+            {
+              "time": 1.4,
+              "y": 0
+            }
+          ]
+        },
+        "torso": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": -10
+            },
+            {
+              "time": 0.35,
+              "value": 12
+            },
+            {
+              "time": 0.7,
+              "value": -10
+            },
+            {
+              "time": 1.05,
+              "value": 12
+            },
+            {
+              "time": 1.4,
+              "value": -10
+            }
+          ]
+        },
+        "arm_front": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": 92
+            },
+            {
+              "time": 0.35,
+              "value": 128
+            },
+            {
+              "time": 0.7,
+              "value": 92
+            },
+            {
+              "time": 1.05,
+              "value": 128
+            },
+            {
+              "time": 1.4,
+              "value": 92
+            }
+          ]
+        },
+        "arm_back": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": 128
+            },
+            {
+              "time": 0.35,
+              "value": 92
+            },
+            {
+              "time": 0.7,
+              "value": 128
+            },
+            {
+              "time": 1.05,
+              "value": 92
+            },
+            {
+              "time": 1.4,
+              "value": 128
+            }
+          ]
+        }
+      }
+    },
+    "emote_wave": {
+      "bones": {
+        "torso": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": 0
+            },
+            {
+              "time": 0.25,
+              "value": 6
+            },
+            {
+              "time": 0.75,
+              "value": 6
+            },
+            {
+              "time": 1,
+              "value": 0
+            }
+          ]
+        },
+        "arm_front": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": 0
+            },
+            {
+              "time": 0.2,
+              "value": 132
+            },
+            {
+              "time": 0.4,
+              "value": 108
+            },
+            {
+              "time": 0.6,
+              "value": 134
+            },
+            {
+              "time": 0.8,
+              "value": 108
+            },
+            {
+              "time": 1,
+              "value": 0
+            }
+          ]
+        },
+        "head": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": 0
+            },
+            {
+              "time": 0.3,
+              "value": -8
+            },
+            {
+              "time": 0.7,
+              "value": 6
+            },
+            {
+              "time": 1,
+              "value": 0
+            }
+          ]
+        }
+      }
+    }
+  }
+}

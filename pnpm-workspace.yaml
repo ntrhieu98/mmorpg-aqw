@@ -1,0 +1,11 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+  - "tools/*"
+
+autoInstallPeers: false
+
+allowBuilds:
+  esbuild: true
+  sharp: true
+  msgpackr-extract: false

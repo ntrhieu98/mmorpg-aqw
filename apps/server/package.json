@@ -1,0 +1,27 @@
+{
+  "name": "@aethelore/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc --noEmit",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests",
+    "load-test": "tsx src/load-test.ts"
+  },
+  "dependencies": {
+    "@aethelore/db": "workspace:*",
+    "@aethelore/shared": "workspace:*",
+    "@colyseus/core": "^0.18.10",
+    "@colyseus/schema": "~5.0.53",
+    "@colyseus/ws-transport": "~0.18.5",
+    "colyseus": "~0.18.12",
+    "express": "^5.1.0",
+    "ioredis": "^6.2.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@colyseus/sdk": "~0.18.10"
+  }
+}

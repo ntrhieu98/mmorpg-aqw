@@ -1,0 +1,13 @@
+@import "tailwindcss";
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background-color: #090b12;
+  color: #f1f5f9;
+  user-select: none;
+  font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
+}

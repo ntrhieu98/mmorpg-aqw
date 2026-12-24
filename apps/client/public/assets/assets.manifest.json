@@ -1,0 +1,618 @@
+{
+  "schemaVersion": "1.0.0",
+  "spineVersion": "4.3.16",
+  "generatedAt": "2026-12-24T00:04:53.312Z",
+  "buildHash": "f0efda595f916381691f7faa28ccc2a820288ee22eec48d9adef85fdcdadc11b",
+  "bundles": {
+    "core-hero": {
+      "version": "2.0.0",
+      "assets": [
+        {
+          "alias": "hero_skeleton",
+          "kind": "spine",
+          "src": "/assets/spine/hero_base.json",
+          "atlasSrc": "/assets/spine/hero_base.atlas",
+          "premultipliedAlpha": false,
+          "extrudePx": 4,
+          "sha256": "9b50f00716c77293849b0d316b2fad86722c52bedc713edd7a8a51a977671a61",
+          "bytes": 43429
+        },
+        {
+          "alias": "hero_atlas",
+          "kind": "atlas",
+          "src": "/assets/spine/hero_base.atlas",
+          "premultipliedAlpha": false,
+          "extrudePx": 4,
+          "sha256": "b53385ccd6c546e9b9268839766b26311f80a56784632c5cd7df717ecc4e7a16",
+          "bytes": 1757
+        },
+        {
+          "alias": "hero_texture",
+          "kind": "texture",
+          "src": "/assets/spine/hero_base.png",
+          "maskSrc": "/assets/spine/hero_base_mask.png",
+          "width": 2048,
+          "height": 1024,
+          "premultipliedAlpha": false,
+          "extrudePx": 4,
+          "sha256": "83a58ceddd099932babf65162d0287402b3fb3410446fc836c9b82d9d48b7c1e",
+          "bytes": 246013
+        },
+        {
+          "alias": "hero_mask",
+          "kind": "mask",
+          "src": "/assets/spine/hero_base_mask.png",
+          "width": 2048,
+          "height": 1024,
+          "premultipliedAlpha": false,
+          "extrudePx": 4,
+          "sha256": "f73f7b38365d6ed8338c95ce6d048cc2c07b20c57e088582fbee0bc672eb75be",
+          "bytes": 85339
+        }
+      ]
+    },
+    "hd-heroes": {
+      "version": "2.0.0",
+      "assets": [
+        {
+          "alias": "hd_hero_vanguard_portrait",
+          "kind": "entity",
+          "src": "/assets/heroes/vanguard_portrait.webp",
+          "width": 128,
+          "height": 128,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "1bdb722ace4379d71c061837b5954f4f307ebe63082e189bb341194b469f08b5",
+          "bytes": 8450
+        },
+        {
+          "alias": "hd_hero_vanguard_full",
+          "kind": "entity",
+          "src": "/assets/heroes/vanguard_full.webp",
+          "width": 439,
+          "height": 512,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "3362f6029aa28787fc6ddb3a7d3a94b9d2942912c4524fa5efbba6d8010a75a1",
+          "bytes": 74166
+        },
+        {
+          "alias": "hd_hero_vanguard_diffuse",
+          "kind": "entity",
+          "src": "/assets/heroes/vanguard_diffuse.png",
+          "width": 439,
+          "height": 512,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "7948d6b8d6bba3eb768d3ce72a0c4973f8333b67bd95a30064cced1ef29019ee",
+          "bytes": 230632
+        },
+        {
+          "alias": "hd_hero_vanguard_mask",
+          "kind": "entity",
+          "src": "/assets/heroes/vanguard_mask.png",
+          "width": 439,
+          "height": 512,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "fac0ae251dc8549596105e9e406dedaa96288939daa9c69f5dc3ad6023121ee3",
+          "bytes": 29620
+        },
+        {
+          "alias": "hd_hero_arcanist_portrait",
+          "kind": "entity",
+          "src": "/assets/heroes/arcanist_portrait.webp",
+          "width": 128,
+          "height": 128,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "db2595d1a12cb5516467b80a29cf202ca51a37f69988b9f10109b4e3e3b6128c",
+          "bytes": 8444
+        },
+        {
+          "alias": "hd_hero_arcanist_full",
+          "kind": "entity",
+          "src": "/assets/heroes/arcanist_full.webp",
+          "width": 420,
+          "height": 524,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "905265eaf2a4ff324509a82e5ec2787739fd0c062b71b6b8d7a46f700c9ed404",
+          "bytes": 74370
+        },
+        {
+          "alias": "hd_hero_arcanist_diffuse",
+          "kind": "entity",
+          "src": "/assets/heroes/arcanist_diffuse.png",
+          "width": 420,
+          "height": 524,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "8939f0365196c20d47ef52e974d9a8c3de796c1586b91d3a5105e7ee6787f6f5",
+          "bytes": 212179
+        },
+        {
+          "alias": "hd_hero_arcanist_mask",
+          "kind": "entity",
+          "src": "/assets/heroes/arcanist_mask.png",
+          "width": 420,
+          "height": 524,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "d13e64653d45f46b24e894ca74782e45e72ec62a71a38682ea4b4d692896de89",
+          "bytes": 28843
+        },
+        {
+          "alias": "hd_hero_dreadlord_portrait",
+          "kind": "entity",
+          "src": "/assets/heroes/dreadlord_portrait.webp",
+          "width": 128,
+          "height": 128,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "a2c723a1099a4367307c1c05b4bd3f5df1d3201f9d0ef50f56b782550f57b349",
+          "bytes": 8142
+        },
+        {
+          "alias": "hd_hero_dreadlord_full",
+          "kind": "entity",
+          "src": "/assets/heroes/dreadlord_full.webp",
+          "width": 572,
+          "height": 540,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "368591cd250ac3e84af12d745182109f91558a2cb332b79831ebac1f1989d87a",
+          "bytes": 101598
+        },
+        {
+          "alias": "hd_hero_dreadlord_diffuse",
+          "kind": "entity",
+          "src": "/assets/heroes/dreadlord_diffuse.png",
+          "width": 572,
+          "height": 540,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "2afa6c7c8863b35102dcd1570d2de6d3c4a0cd0e0ef8bcda8fefeb5718c963e2",
+          "bytes": 275289
+        },
+        {
+          "alias": "hd_hero_dreadlord_mask",
+          "kind": "entity",
+          "src": "/assets/heroes/dreadlord_mask.png",
+          "width": 572,
+          "height": 540,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "84d0f1cfaf2e8d2ab8272f750220584b03001127e0448e72b219d63e4816c19e",
+          "bytes": 45458
+        }
+      ]
+    },
+    "entities": {
+      "version": "2.0.0",
+      "assets": [
+        {
+          "alias": "entity_verdant_slime",
+          "kind": "entity",
+          "src": "/assets/entities/verdant_slime.webp",
+          "width": 234,
+          "height": 220,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "13d6075a908e62aa186699cabe14986d57350487463bc9d436750e60d8cb186a",
+          "bytes": 7532
+        },
+        {
+          "alias": "entity_briar_goblin",
+          "kind": "entity",
+          "src": "/assets/entities/briar_goblin.webp",
+          "width": 300,
+          "height": 300,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "1647150ce75f09b53f492953762798954f316ce03c07b0c42d0a18bd814af857",
+          "bytes": 23836
+        },
+        {
+          "alias": "entity_gnarlroot_warden",
+          "kind": "entity",
+          "src": "/assets/entities/gnarlroot_warden.webp",
+          "width": 302,
+          "height": 360,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "70e7b9c64466e5667137edc6820d3585f4b3081f9721714bacc570fdc468d1a5",
+          "bytes": 42936
+        },
+        {
+          "alias": "entity_sunspire_sentinel",
+          "kind": "entity",
+          "src": "/assets/entities/sunspire_sentinel.webp",
+          "width": 264,
+          "height": 340,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "ef5f17d13c96222b435b73fe00d98a65ac392cff7ea799677717f4ed8936ed10",
+          "bytes": 24138
+        },
+        {
+          "alias": "entity_dread_skeleton",
+          "kind": "entity",
+          "src": "/assets/entities/dread_skeleton.webp",
+          "width": 279,
+          "height": 350,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "63061c5055cf5b5f99448c07cf306d9bc9bb25115a3d00f973dafc8c39d9b3a5",
+          "bytes": 25944
+        },
+        {
+          "alias": "entity_malakor_rift_boss",
+          "kind": "entity",
+          "src": "/assets/entities/malakor_rift_boss.webp",
+          "width": 427,
+          "height": 460,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "212ff8d2b9d0f7a3bf9fbb01519626e0eaf445c74fb1dd21dd31496414d8bc79",
+          "bytes": 48558
+        },
+        {
+          "alias": "entity_npc_rowan",
+          "kind": "entity",
+          "src": "/assets/entities/npc_rowan.webp",
+          "width": 169,
+          "height": 272,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "a44ed7ef688a2aa74b8c4b28524a434134d65f4eb13546c2775231114fd65809",
+          "bytes": 15702
+        },
+        {
+          "alias": "entity_npc_sera",
+          "kind": "entity",
+          "src": "/assets/entities/npc_sera.webp",
+          "width": 156,
+          "height": 268,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "8cf87858dc63eb755300370fd29479ab58f4d5c0461c784cafd5aa45cd093766",
+          "bytes": 12654
+        },
+        {
+          "alias": "entity_npc_orin",
+          "kind": "entity",
+          "src": "/assets/entities/npc_orin.webp",
+          "width": 155,
+          "height": 272,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "67c54576fab98e94d5d55ece36e1db76c235df6f181f31f0e346871c5e7059c1",
+          "bytes": 16332
+        },
+        {
+          "alias": "entity_npc_garrick",
+          "kind": "entity",
+          "src": "/assets/entities/npc_garrick.webp",
+          "width": 168,
+          "height": 282,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "fc03bfdd7d7e63c82e604dbee48ab845dbd64f4d6dfe5df012f553f0a96added",
+          "bytes": 13770
+        },
+        {
+          "alias": "entity_npc_pip",
+          "kind": "entity",
+          "src": "/assets/entities/npc_pip.webp",
+          "width": 128,
+          "height": 192,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "91e54ce964c16734bba1a9a332ecf6cb836837faa22bf1c14b3bb3b5b34fa459",
+          "bytes": 10108
+        }
+      ]
+    },
+    "map-citadel-hub": {
+      "version": "2.0.0",
+      "assets": [
+        {
+          "alias": "citadel_l0_sky",
+          "kind": "parallax",
+          "src": "/assets/maps/citadel-hub/square_l0_sky.webp",
+          "width": 2400,
+          "height": 1080,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "5b5e47cb03950708ee9c3e4d27c893aed115c8c81da157a6eb36e17b304e1bbf",
+          "bytes": 439434
+        },
+        {
+          "alias": "citadel_l1_far",
+          "kind": "parallax",
+          "src": "/assets/maps/citadel-hub/square_l1_far.webp",
+          "width": 2400,
+          "height": 1080,
+          "premultipliedAlpha": true,
+          "extrudePx": 0,
+          "sha256": "930693cda12155b17ea5bb48b715ec63ecaaa8799a65b5b2e4b5a70c93a748d5",
+          "bytes": 4856
+        },
+        {
+          "alias": "citadel_l2_mid",
+          "kind": "parallax",
+          "src": "/assets/maps/citadel-hub/square_l2_mid.webp",
+          "width": 2400,
+          "height": 1080,
+          "premultipliedAlpha": true,
+          "extrudePx": 0,
+          "sha256": "930693cda12155b17ea5bb48b715ec63ecaaa8799a65b5b2e4b5a70c93a748d5",
+          "bytes": 4856
+        },
+        {
+          "alias": "citadel_l3_ground",
+          "kind": "parallax",
+          "src": "/assets/maps/citadel-hub/square_l3_ground.webp",
+          "width": 2400,
+          "height": 1080,
+          "premultipliedAlpha": true,
+          "extrudePx": 0,
+          "sha256": "f34ed618c792069e4d6a0c121a3d33a7ce322f4c26407f3719f4b8a0a425ed39",
+          "bytes": 50344
+        },
+        {
+          "alias": "citadel_l4_fg",
+          "kind": "parallax",
+          "src": "/assets/maps/citadel-hub/square_l4_fg.webp",
+          "width": 2400,
+          "height": 1080,
+          "premultipliedAlpha": true,
+          "extrudePx": 0,
+          "sha256": "12ebecedecc9ca339d123df408c569ce607bc6427a97817aea3d200b53616ede",
+          "bytes": 90388
+        }
+      ]
+    },
+    "map-oakwood-trail": {
+      "version": "2.0.0",
+      "assets": [
+        {
+          "alias": "oakwood-trail_sky",
+          "kind": "parallax",
+          "src": "/assets/maps/oakwood-trail/l0_sky.webp",
+          "width": 2400,
+          "height": 1080,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "3ec33a3cd4f8260097672e4373adc2ca29becdf2e52faf8f76956c54a79bd0ed",
+          "bytes": 390722
+        },
+        {
+          "alias": "oakwood-trail_far",
+          "kind": "parallax",
+          "src": "/assets/maps/oakwood-trail/l1_far.webp",
+          "width": 2400,
+          "height": 1080,
+          "premultipliedAlpha": true,
+          "extrudePx": 0,
+          "sha256": "930693cda12155b17ea5bb48b715ec63ecaaa8799a65b5b2e4b5a70c93a748d5",
+          "bytes": 4856
+        },
+        {
+          "alias": "oakwood-trail_mid",
+          "kind": "parallax",
+          "src": "/assets/maps/oakwood-trail/l2_mid.webp",
+          "width": 2400,
+          "height": 1080,
+          "premultipliedAlpha": true,
+          "extrudePx": 0,
+          "sha256": "930693cda12155b17ea5bb48b715ec63ecaaa8799a65b5b2e4b5a70c93a748d5",
+          "bytes": 4856
+        },
+        {
+          "alias": "oakwood-trail_ground",
+          "kind": "parallax",
+          "src": "/assets/maps/oakwood-trail/l3_ground.webp",
+          "width": 2400,
+          "height": 1080,
+          "premultipliedAlpha": true,
+          "extrudePx": 0,
+          "sha256": "f34ed618c792069e4d6a0c121a3d33a7ce322f4c26407f3719f4b8a0a425ed39",
+          "bytes": 50344
+        },
+        {
+          "alias": "oakwood-trail_atmo",
+          "kind": "parallax",
+          "src": "/assets/maps/oakwood-trail/l4_atmo.webp",
+          "width": 2400,
+          "height": 1080,
+          "premultipliedAlpha": true,
+          "extrudePx": 0,
+          "sha256": "12ebecedecc9ca339d123df408c569ce607bc6427a97817aea3d200b53616ede",
+          "bytes": 90388
+        }
+      ]
+    },
+    "map-sunspire-keep": {
+      "version": "2.0.0",
+      "assets": [
+        {
+          "alias": "sunspire-keep_sky",
+          "kind": "parallax",
+          "src": "/assets/maps/sunspire-keep/l0_sky.webp",
+          "width": 2400,
+          "height": 1080,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "36c55c11b2d8518954f23e7b2322548e129e5490ad19957a377f3e26ccc3fd79",
+          "bytes": 420198
+        },
+        {
+          "alias": "sunspire-keep_far",
+          "kind": "parallax",
+          "src": "/assets/maps/sunspire-keep/l1_far.webp",
+          "width": 2400,
+          "height": 1080,
+          "premultipliedAlpha": true,
+          "extrudePx": 0,
+          "sha256": "930693cda12155b17ea5bb48b715ec63ecaaa8799a65b5b2e4b5a70c93a748d5",
+          "bytes": 4856
+        },
+        {
+          "alias": "sunspire-keep_mid",
+          "kind": "parallax",
+          "src": "/assets/maps/sunspire-keep/l2_mid.webp",
+          "width": 2400,
+          "height": 1080,
+          "premultipliedAlpha": true,
+          "extrudePx": 0,
+          "sha256": "930693cda12155b17ea5bb48b715ec63ecaaa8799a65b5b2e4b5a70c93a748d5",
+          "bytes": 4856
+        },
+        {
+          "alias": "sunspire-keep_ground",
+          "kind": "parallax",
+          "src": "/assets/maps/sunspire-keep/l3_ground.webp",
+          "width": 2400,
+          "height": 1080,
+          "premultipliedAlpha": true,
+          "extrudePx": 0,
+          "sha256": "f34ed618c792069e4d6a0c121a3d33a7ce322f4c26407f3719f4b8a0a425ed39",
+          "bytes": 50344
+        },
+        {
+          "alias": "sunspire-keep_atmo",
+          "kind": "parallax",
+          "src": "/assets/maps/sunspire-keep/l4_atmo.webp",
+          "width": 2400,
+          "height": 1080,
+          "premultipliedAlpha": true,
+          "extrudePx": 0,
+          "sha256": "12ebecedecc9ca339d123df408c569ce607bc6427a97817aea3d200b53616ede",
+          "bytes": 90388
+        }
+      ]
+    },
+    "map-dreadkeep": {
+      "version": "2.0.0",
+      "assets": [
+        {
+          "alias": "dreadkeep_sky",
+          "kind": "parallax",
+          "src": "/assets/maps/dreadkeep/l0_sky.webp",
+          "width": 2400,
+          "height": 1080,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "e62d6bf0dcc7237c1f23b46fbe693b702769adeea69a64907945e143ea4dd622",
+          "bytes": 280608
+        },
+        {
+          "alias": "dreadkeep_far",
+          "kind": "parallax",
+          "src": "/assets/maps/dreadkeep/l1_far.webp",
+          "width": 2400,
+          "height": 1080,
+          "premultipliedAlpha": true,
+          "extrudePx": 0,
+          "sha256": "930693cda12155b17ea5bb48b715ec63ecaaa8799a65b5b2e4b5a70c93a748d5",
+          "bytes": 4856
+        },
+        {
+          "alias": "dreadkeep_mid",
+          "kind": "parallax",
+          "src": "/assets/maps/dreadkeep/l2_mid.webp",
+          "width": 2400,
+          "height": 1080,
+          "premultipliedAlpha": true,
+          "extrudePx": 0,
+          "sha256": "930693cda12155b17ea5bb48b715ec63ecaaa8799a65b5b2e4b5a70c93a748d5",
+          "bytes": 4856
+        },
+        {
+          "alias": "dreadkeep_ground",
+          "kind": "parallax",
+          "src": "/assets/maps/dreadkeep/l3_ground.webp",
+          "width": 2400,
+          "height": 1080,
+          "premultipliedAlpha": true,
+          "extrudePx": 0,
+          "sha256": "f34ed618c792069e4d6a0c121a3d33a7ce322f4c26407f3719f4b8a0a425ed39",
+          "bytes": 50344
+        },
+        {
+          "alias": "dreadkeep_atmo",
+          "kind": "parallax",
+          "src": "/assets/maps/dreadkeep/l4_atmo.webp",
+          "width": 2400,
+          "height": 1080,
+          "premultipliedAlpha": true,
+          "extrudePx": 0,
+          "sha256": "22a11d361659a5a776ad57d2aceca3459464491bfe6ae865cb1b086c97eea1e2",
+          "bytes": 14804
+        }
+      ]
+    },
+    "map-fracture-rift": {
+      "version": "2.0.0",
+      "assets": [
+        {
+          "alias": "fracture-rift_sky",
+          "kind": "parallax",
+          "src": "/assets/maps/fracture-rift/l0_sky.webp",
+          "width": 2400,
+          "height": 1080,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "168565f7738c1b524a7ee2c7bfa0bfe8acd4c2f4d0134056fadf4521f391f5a6",
+          "bytes": 285822
+        },
+        {
+          "alias": "fracture-rift_far",
+          "kind": "parallax",
+          "src": "/assets/maps/fracture-rift/l1_far.webp",
+          "width": 2400,
+          "height": 1080,
+          "premultipliedAlpha": true,
+          "extrudePx": 0,
+          "sha256": "930693cda12155b17ea5bb48b715ec63ecaaa8799a65b5b2e4b5a70c93a748d5",
+          "bytes": 4856
+        },
+        {
+          "alias": "fracture-rift_mid",
+          "kind": "parallax",
+          "src": "/assets/maps/fracture-rift/l2_mid.webp",
+          "width": 2400,
+          "height": 1080,
+          "premultipliedAlpha": true,
+          "extrudePx": 0,
+          "sha256": "930693cda12155b17ea5bb48b715ec63ecaaa8799a65b5b2e4b5a70c93a748d5",
+          "bytes": 4856
+        },
+        {
+          "alias": "fracture-rift_ground",
+          "kind": "parallax",
+          "src": "/assets/maps/fracture-rift/l3_ground.webp",
+          "width": 2400,
+          "height": 1080,
+          "premultipliedAlpha": true,
+          "extrudePx": 0,
+          "sha256": "f34ed618c792069e4d6a0c121a3d33a7ce322f4c26407f3719f4b8a0a425ed39",
+          "bytes": 50344
+        },
+        {
+          "alias": "fracture-rift_atmo",
+          "kind": "parallax",
+          "src": "/assets/maps/fracture-rift/l4_atmo.webp",
+          "width": 2400,
+          "height": 1080,
+          "premultipliedAlpha": true,
+          "extrudePx": 0,
+          "sha256": "e6d1efe9d05d8a5c0be5659626b40863860264344ccac6a0ec62630705cecb9c",
+          "bytes": 182324
+        }
+      ]
+    }
+  }
+}

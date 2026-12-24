@@ -1,0 +1,30 @@
+{
+  "name": "@aethelore/client",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5173",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "preview": "vite preview --port 4173"
+  },
+  "dependencies": {
+    "@aethelore/shared": "workspace:*",
+    "@colyseus/sdk": "~0.18.10",
+    "@esotericsoftware/spine-pixi-v8": "~4.3.16",
+    "@rive-app/react-canvas": "^4.45.0",
+    "pixi.js": "~8.24.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zustand": "^5.1.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "^19.1.2",
+    "@types/react-dom": "^19.1.2",
+    "@vitejs/plugin-react": "^4.5.0",
+    "tailwindcss": "^4.3.5",
+    "vite": "^6.4.1"
+  }
+}

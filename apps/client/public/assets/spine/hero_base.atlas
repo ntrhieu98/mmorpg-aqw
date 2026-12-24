@@ -1,0 +1,92 @@
+
+hero_base.png
+size:2048,1024
+format:RGBA8888
+filter:Linear,Linear
+pma:false
+weapon_dreadlord
+  bounds:8,8,136,356
+weapon_arcanist
+  bounds:156,8,132,344
+weapon_vanguard
+  bounds:300,8,102,336
+cape_vanguard
+  bounds:414,8,218,260
+cape_arcanist
+  bounds:644,8,210,260
+cape_dreadlord
+  bounds:866,8,320,260
+helm_dreadlord
+  bounds:1198,8,200,182
+helm_arcanist
+  bounds:1410,8,216,174
+helm_vanguard
+  bounds:1638,8,152,152
+offhand_vanguard_shield
+  bounds:1802,8,112,146
+torso_arcanist
+  bounds:8,376,140,140
+torso_dreadlord
+  bounds:160,376,148,138
+torso_vanguard
+  bounds:320,376,136,134
+belt_arcanist
+  bounds:468,376,152,134
+hair_back_hero
+  bounds:632,376,112,128
+offhand_dreadlord_buckler
+  bounds:756,376,100,124
+belt_dreadlord
+  bounds:868,376,144,122
+hair_front_hero
+  bounds:1024,376,142,120
+belt_vanguard
+  bounds:1178,376,136,114
+offhand_arcanist_tome
+  bounds:1326,376,96,114
+pet_wisp
+  bounds:1434,376,112,112
+head_base
+  bounds:1558,376,100,108
+shoulder_dreadlord
+  bounds:1670,376,120,102
+shoulder_vanguard
+  bounds:1802,376,102,86
+leg_vanguard
+  bounds:1916,376,62,86
+shoulder_arcanist
+  bounds:8,528,102,86
+leg_arcanist
+  bounds:122,528,58,86
+leg_dreadlord
+  bounds:192,528,64,86
+shin_dreadlord
+  bounds:268,528,66,86
+shin_vanguard
+  bounds:346,528,64,84
+shin_arcanist
+  bounds:422,528,60,84
+aura_ring
+  bounds:494,528,240,82
+forearm_dreadlord
+  bounds:746,528,60,76
+forearm_vanguard
+  bounds:818,528,56,74
+forearm_arcanist
+  bounds:886,528,60,74
+arm_vanguard
+  bounds:958,528,56,72
+arm_arcanist
+  bounds:1026,528,58,72
+arm_dreadlord
+  bounds:1096,528,58,72
+boot_dreadlord
+  bounds:1166,528,86,50
+boot_vanguard
+  bounds:1264,528,82,48
+boot_arcanist
+  bounds:1358,528,82,48
+eyes_hero
+  bounds:1452,528,76,40
+mouth_hero
+  bounds:1540,528,48,24
