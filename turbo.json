@@ -16,11 +16,13 @@
       "dependsOn": ["^build"]
     },
     "test": {
-      "dependsOn": ["^build"]
+      "dependsOn": ["^build"],
+      "env": ["TEST_DATABASE_URL"]
     },
     "dev": {
       "cache": false,
-      "persistent": true
+      "persistent": true,
+      "passThroughEnv": ["AUTH_SECRET", "DATABASE_URL", "ENABLE_DEV_COMMANDS", "HOST", "NODE_ENV", "PORT", "REDIS_URL"]
     }
   }
 }

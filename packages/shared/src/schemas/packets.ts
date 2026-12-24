@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { GuildNameSchema, GuildTagSchema, REPORT_NOTE_MAX, REPORT_REASONS } from '../data/social.js';
 import { HexColorSchema } from './appearance.js';
 
 export const ClientIntentSchema = z.discriminatedUnion('type', [
@@ -44,6 +45,23 @@ export const ClientIntentSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('chat_send'), channel: z.enum(['zone', 'party', 'guild', 'whisper']).default('zone'), text: z.string().min(1).max(200), targetName: z.string().optional() }),
   z.object({ type: z.literal('party_action'), action: z.enum(['invite', 'accept', 'leave']), targetName: z.string().optional() }),
   z.object({ type: z.literal('inspect_player'), sessionId: z.string() }),
+  z.object({ type: z.literal('social_refresh') }),
+  z.object({ type: z.literal('friend_request'), targetName: z.string().trim().min(1).max(24) }),
+  z.object({ type: z.literal('friend_action'), action: z.enum(['accept', 'decline', 'cancel', 'remove', 'goto']), characterId: z.uuid() }),
+  z.object({ type: z.literal('guild_create'), name: GuildNameSchema, tag: GuildTagSchema }),
+  z.object({ type: z.literal('guild_invite'), targetName: z.string().trim().min(1).max(24) }),
+  z.object({ type: z.literal('guild_answer'), guildId: z.uuid(), accept: z.boolean() }),
+  z.object({ type: z.literal('guild_member_action'), action: z.enum(['kick', 'promote', 'demote', 'transfer']), characterId: z.uuid() }),
+  z.object({ type: z.literal('guild_leave') }),
+  z.object({ type: z.literal('guild_disband') }),
+  z.object({ type: z.literal('block_player'), characterId: z.uuid() }),
+  z.object({ type: z.literal('unblock_player'), characterId: z.uuid() }),
+  z.object({
+    type: z.literal('report_player'),
+    characterId: z.uuid(),
+    reason: z.enum(REPORT_REASONS),
+    note: z.string().trim().max(REPORT_NOTE_MAX).default(''),
+  }),
 ]);
 
 export type ClientIntent = z.infer<typeof ClientIntentSchema>;

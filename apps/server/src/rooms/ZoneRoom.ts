@@ -6,6 +6,7 @@ import {
   CLASSES,
   ClientIntentSchema,
   ECONOMY_ITEMS,
+  FACTIONS,
   LEVEL_CAP,
   MAX_MANA,
   MERGE_RECIPES,
@@ -18,12 +19,16 @@ import {
   clampMana,
   collectAuraModifiers,
   computeDerivedStats,
+  questTurnInNpcId,
   computeManaModelGain,
   effectiveCooldownMs,
   effectiveGcdMs,
   evaluateForgePerkProc,
   hasAuraKind,
+  levelRequiredMessage,
   pruneExpiredAuras,
+  questGems,
+  questLock,
   rankForCp,
   repRankForPoints,
   resolveBossPhase,
@@ -39,11 +44,13 @@ import {
   type EnhancementSlot,
   type ForgePerkId,
   type MonsterDef,
+  type QuestDef,
   type SkillDef,
   type WorldMapCellDef,
   type WorldMapDef,
+  type ChatMessagePayload,
 } from '@aethelore/shared';
-import { EconomyError, type CharacterSnapshot, type GameRepository, type ItemSpec } from '@aethelore/db';
+import { EconomyError, type CharacterProgressPatch, type CharacterSnapshot, type GameRepository, type ItemSpec } from '@aethelore/db';
 import {
   AppearanceSchema,
   AuraSchema,
@@ -58,8 +65,12 @@ import {
   type ZoneStateInstance,
 } from '../state/ZoneState.js';
 import type { AuthService, MetricsCollector } from '../services/auth.js';
+import { CharacterSession } from '../services/character-session.js';
+import { chatEvidence } from '../services/chat-evidence.js';
 import type { StructuredLogger } from '../services/logger.js';
-import type { CrossRoomMessage, RedisBus } from '../services/redis-bus.js';
+import { PublicError, internalCause, publicMessage } from '../services/public-error.js';
+import { PRIVATE_ROOM_MIN, type CrossRoomMessage, type PlayerPresenceEntry, type RedisBus } from '../services/redis-bus.js';
+import { SocialService, type SocialPlayer } from '../services/social.js';
 
 export interface ZoneRoomDeps {
   repo: GameRepository;
@@ -67,6 +78,9 @@ export interface ZoneRoomDeps {
   redis: RedisBus;
   metrics: MetricsCollector;
   logger: StructuredLogger;
+  /** Enables chat commands that create currency; never turn on for a public server. */
+  devCommands: boolean;
+  autosaveMs?: number;
 }
 
 export interface ZoneRoomMetadata {
@@ -80,20 +94,15 @@ export interface ZoneCreateOptions {
   mapId?: string;
   instanceKey?: string;
   roomNumber?: number;
-  isPrivate?: boolean;
-  maxClients?: number;
 }
 
 export interface ZoneJoinOptions {
   token?: string;
-  guestName?: string;
   targetCell?: string;
   targetPad?: string;
   mapId?: string;
   instanceKey?: string;
   roomNumber?: number;
-  isPrivate?: boolean;
-  maxClients?: number;
 }
 
 interface PendingDrop {
@@ -123,7 +132,17 @@ interface PlayerRuntime {
   pendingDrops: Map<string, PendingDrop>;
   moveTarget: { x: number; y: number } | null;
   lastDotHotTickAt: number;
-  partyInviteFrom: string | null;
+  partyInviteFrom: { partyId: string; inviterId: string } | null;
+  session: CharacterSession;
+  /** Tail of this player's save queue: saves and quest payouts run one at a time, in order. */
+  saveQueue: Promise<unknown>;
+  /** Kill gold not yet confirmed by the database, by idempotency key. */
+  unpaidGold: Map<string, { gold: number; monsterId: string }>;
+  ending: Promise<void> | null;
+  guildId: SocialPlayer['guildId'];
+  socialSeq: SocialPlayer['socialSeq'];
+  socialApplied: SocialPlayer['socialApplied'];
+  blocked: SocialPlayer['blocked'];
 }
 
 interface MonsterRuntime {
@@ -164,6 +183,15 @@ const MOVE_SPEED_PX_PER_SEC = 290;
 const COMBAT_TIMEOUT_MS = 6000;
 const PLAYER_RESPAWN_MS = 4000;
 const MAX_PARTY_SIZE = 7;
+const AUTOSAVE_MS = 30_000;
+const CLOSE_CODE_SESSION_REPLACED = 4100;
+// Second phase of a solo boss: one dodgeable ground slam on a fixed beat
+const SOLO_SLAM_HP_RATIO = 0.5;
+const SOLO_SLAM_FIRST_MS = 500;
+const SOLO_SLAM_EVERY_MS = 2200;
+const SOLO_SLAM_WARNING_MS = 1900;
+const SOLO_SLAM_RADIUS = 145;
+const SOLO_SLAM_DAMAGE_MULT = 7;
 
 // Shared dependency registry injected by createGameServer()
 let globalDeps: ZoneRoomDeps | null = null;
@@ -194,6 +222,53 @@ function toItemSpec(itemId: string): ItemSpec | null {
     unique: def.unique,
     maxStack: def.maxStack,
   };
+}
+
+const GEAR_SLOTS = ['weapon', 'armor', 'helm', 'cape', 'pet'] as const;
+type GearSlot = (typeof GEAR_SLOTS)[number];
+
+/** Empties the slots whose item is not in the bag, and returns them. */
+function unequipMissing(snapshot: CharacterSnapshot): GearSlot[] {
+  const missing = GEAR_SLOTS.filter((slot) => {
+    const itemId = snapshot.equipped[slot];
+    return itemId && !snapshot.inventory.some((i) => i.itemId === itemId && i.location === 'bag' && i.qty > 0);
+  });
+  for (const slot of missing) snapshot.equipped[slot] = null;
+  return missing;
+}
+
+function unlockClassFromToken(snapshot: CharacterSnapshot, itemId: string): void {
+  const classId = ECONOMY_ITEMS[itemId]?.unlockClassId;
+  if (classId) snapshot.classes[classId] = { classPoints: 0, ...snapshot.classes[classId], unlocked: true };
+}
+
+/** Returns whether the level went up. */
+function addXp(snapshot: CharacterSnapshot, xp: number): boolean {
+  const before = snapshot.level;
+  if (before >= LEVEL_CAP) return false;
+  snapshot.xp += xp;
+  while (snapshot.level < LEVEL_CAP && snapshot.xp >= xpToNextLevel(snapshot.level)) {
+    snapshot.xp -= xpToNextLevel(snapshot.level);
+    snapshot.level += 1;
+  }
+  if (snapshot.level >= LEVEL_CAP) snapshot.xp = 0;
+  return snapshot.level > before;
+}
+
+/**
+ * Applied to a copy when saving the payout, then to the live snapshot once the payout is committed.
+ * Returns whether the level went up.
+ */
+function applyQuestCompletion(snapshot: CharacterSnapshot, def: QuestDef, classId: string, completed: CharacterSnapshot['quests'][string]): boolean {
+  snapshot.quests[def.id] = completed;
+  const cls = snapshot.classes[classId] ?? { classPoints: 0, unlocked: true };
+  cls.classPoints += def.rewards.cp;
+  snapshot.classes[classId] = cls;
+  if (def.rewards.factionRep) {
+    const { factionId, amount } = def.rewards.factionRep;
+    snapshot.reputations[factionId] = (snapshot.reputations[factionId] ?? 0) + amount;
+  }
+  return addXp(snapshot, def.rewards.xp);
 }
 
 function monsterDerivedStats(def: MonsterDef, auras: Map<string, ActiveAura>, now: number): DerivedCombatStats {
@@ -236,19 +311,38 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
   private readonly telegraphs = new Map<string, ActiveTelegraph>();
   private readonly parties = new Map<string, Set<string>>();
   private unsubscribeChat: (() => void) | null = null;
+  private social!: SocialService<PlayerRuntime>;
   private monsterSeq = 0;
+  private autosaving = false;
+
+  /**
+   * Keys of the rooms that are open. Colyseus opens another room when the matching one is full, or when a client asks for one.
+   * shortcut: per process, move to a shared store before running several game servers.
+   */
+  private static readonly openKeys = new Set<string>();
 
   override onCreate(options: ZoneCreateOptions): void {
     if (!globalDeps) throw new Error('ZoneRoom dependencies not configured');
     this.deps = globalDeps;
 
-    const requestedMap = options.mapId && WORLD_MAPS[options.mapId] ? options.mapId : 'citadel-hub';
-    this.mapDef = WORLD_MAPS[requestedMap]!;
-    this.roomNumber = options.roomNumber ?? 1;
-    this.isPrivate = options.isPrivate ?? this.roomNumber >= 1000;
-    this.instanceKey = options.instanceKey ?? `${this.mapDef.id}-${this.roomNumber}`;
+    // The first player to join sends these. Players are matched by instanceKey, so a key that does not
+    // belong to its map and number would send everyone after them to the wrong place.
+    const { mapId = '', roomNumber = 0, instanceKey } = options;
+    if (
+      !Object.hasOwn(WORLD_MAPS, mapId) ||
+      !Number.isSafeInteger(roomNumber) ||
+      roomNumber < 1 ||
+      instanceKey !== `${mapId}-${roomNumber}`
+    ) {
+      throw new PublicError('Unknown room');
+    }
+    if (ZoneRoom.openKeys.has(instanceKey)) throw new PublicError('This room is full');
+    this.mapDef = WORLD_MAPS[mapId]!;
+    this.roomNumber = roomNumber;
+    this.isPrivate = roomNumber >= PRIVATE_ROOM_MIN;
+    this.instanceKey = instanceKey;
     // Public directory uses mapDef.publicCap for overflow routing; allow up to 40 for private/load-test rooms
-    this.maxClients = options.maxClients ?? Math.max(this.mapDef.publicCap, this.isPrivate ? 40 : this.mapDef.publicCap);
+    this.maxClients = this.isPrivate ? Math.max(this.mapDef.publicCap, 40) : this.mapDef.publicCap;
 
     this.state = new ZoneState({
       mapId: this.mapDef.id,
@@ -267,7 +361,20 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
 
     this.spawnAllMapMonsters();
 
+    this.social = new SocialService<PlayerRuntime>(this.deps, {
+      players: () => this.playerRuntimes.values(),
+      isPresent: (rt) => this.playerRuntimes.get(rt.sessionId) === rt,
+      presenceChanged: (rt) => this.updateDirectoryAndPresence(rt),
+      hasLevel: (rt, level) => this.hasLevel(rt, level),
+      enqueueSave: (rt, task) => this.enqueueSave(rt, task),
+      goldChanged: (rt) => {
+        if (!rt.ending) this.sendPrivateSync(rt);
+      },
+      transfer: (rt, to) => this.transferToPlayer(rt, to),
+      cancelPartyInvites: (characterId, otherId) => this.cancelPartyInvites(characterId, otherId),
+    });
     this.unsubscribeChat = this.deps.redis.onChat((msg) => this.handleCrossRoomChat(msg));
+    ZoneRoom.openKeys.add(this.instanceKey);
 
     this.onMessage('intent', (client, raw) => {
       void this.handleClientIntent(client, raw);
@@ -275,31 +382,64 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
 
     // 10 Hz authoritative simulation loop
     this.setTimestep((dtMs) => this.simulationTick(dtMs), 100);
+    this.clock.setInterval(() => void this.autosave(), this.deps.autosaveMs ?? AUTOSAVE_MS);
     this.deps.logger.info('room_created', { instanceKey: this.instanceKey, mapId: this.mapDef.id, isPrivate: this.isPrivate });
   }
 
   override async onAuth(_client: Client, options: ZoneJoinOptions): Promise<AuthResult> {
-    if (options.token) {
-      const payload = this.deps.auth.verifyToken(options.token);
-      if (!payload) throw new Error('Invalid auth token');
+    try {
+      // Guests are created only by the REST route, which limits them per address
+      const payload = options.token ? this.deps.auth.verifyToken(options.token) : null;
+      if (!payload) throw new PublicError('Invalid auth token');
       const existing = await this.deps.repo.loadCharacter(payload.characterId);
-      if (!existing) throw new Error('Character not found');
+      if (!existing) throw new PublicError('Character not found');
       return { accountId: payload.accountId, characterId: payload.characterId };
+    } catch (err) {
+      throw this.toJoinError(err);
     }
-    // Convenience guest bootstrap when joining directly without prior REST token
-    const guest = await this.deps.auth.createGuest(options.guestName);
-    return { accountId: guest.account.id, characterId: guest.character.id };
   }
 
   override async onJoin(client: Client, options: ZoneJoinOptions, auth: AuthResult): Promise<void> {
-    const snapshot = await this.deps.repo.loadCharacter(auth.characterId);
-    if (!snapshot) throw new Error('Failed to load character');
+    const session = new CharacterSession(auth.characterId);
+    try {
+      await session.claim();
+      const snapshot = await this.deps.repo.loadCharacter(auth.characterId);
+      if (!snapshot) throw new PublicError('Failed to load character');
+      if (snapshot.level < this.mapDef.minLevel) throw new PublicError(levelRequiredMessage(this.mapDef.minLevel));
+      // The token is saved when crafted, the unlock only with the next progress save
+      for (const { itemId } of snapshot.inventory) unlockClassFromToken(snapshot, itemId);
+      unequipMissing(snapshot);
+      // Before the player is registered, so no blocked chat gets through while the friend list still loads
+      const blocked = new Set(await this.deps.repo.social.blockedIds(auth.characterId));
+      session.assertCurrent();
+      this.enterZone(client, options, auth, snapshot, session, blocked);
+    } catch (err) {
+      // Once userData is set, onLeave ends the session instead, after saving
+      if (!client.userData) session.release();
+      throw this.toJoinError(err);
+    }
+  }
 
+  /** Colyseus sends the message of an error thrown while joining to the client. */
+  private toJoinError(err: unknown): Error {
+    const message = publicMessage(err);
+    if (!message) this.deps.logger.error('join_failed', { instanceKey: this.instanceKey, error: internalCause(err) });
+    return new Error(message ?? 'Could not join the room, please try again');
+  }
+
+  private enterZone(
+    client: Client,
+    options: ZoneJoinOptions,
+    auth: AuthResult,
+    snapshot: CharacterSnapshot,
+    session: CharacterSession,
+    blocked: Set<string>,
+  ): void {
     const cellId =
-      options.targetCell && this.mapDef.cells[options.targetCell] ? options.targetCell : this.mapDef.startCell;
+      options.targetCell && Object.hasOwn(this.mapDef.cells, options.targetCell) ? options.targetCell : this.mapDef.startCell;
     const cellDef = this.mapDef.cells[cellId]!;
     const pad =
-      (options.targetPad && cellDef.pads[options.targetPad]) ||
+      (options.targetPad && Object.hasOwn(cellDef.pads, options.targetPad) && cellDef.pads[options.targetPad]) ||
       cellDef.pads[this.mapDef.startPad] ||
       Object.values(cellDef.pads)[0] || { x: 800, y: 605, facing: 1 as const };
     // Spread simultaneous joiners naturally around the pad so nameplates & paper-dolls never stack on 1 pixel
@@ -378,11 +518,25 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
       moveTarget: null,
       lastDotHotTickAt: Date.now(),
       partyInviteFrom: null,
+      session,
+      saveQueue: Promise.resolve(),
+      unpaidGold: new Map(),
+      ending: null,
+      guildId: '',
+      socialSeq: 0,
+      socialApplied: 0,
+      blocked,
     };
 
     this.recomputePlayerStats(rt, Date.now(), true);
     this.state.players.set(client.sessionId, playerSchema);
     this.playerRuntimes.set(client.sessionId, rt);
+    client.userData = rt;
+    session.onEvicted = () => {
+      client.send('chat_message', { channel: 'system', from: 'System', text: 'This character signed in from another session.' });
+      void this.endSession(rt);
+      client.leave(CLOSE_CODE_SESSION_REPLACED, 'Signed in from another session');
+    };
 
     // Initialize Colyseus 0.18 Cell-scoped StateView AoI
     client.view = new StateView();
@@ -390,36 +544,62 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
 
     this.updateDirectoryAndPresence(rt);
     this.sendPrivateSync(rt);
+    // Only now that the runtime is registered, so a kick during a map change is not missed
+    void this.social.reload(rt);
     this.sendToCell(cellId, 'system_notice', {
       text: `${snapshot.name} entered ${cellDef.title}.`,
     });
   }
 
   override async onLeave(client: Client): Promise<void> {
-    const rt = this.playerRuntimes.get(client.sessionId);
-    if (!rt) return;
+    // Not looked up in playerRuntimes: an evicted player is already gone from there but may still be saving
+    const rt = client.userData as PlayerRuntime | undefined;
+    if (rt) await this.endSession(rt);
+  }
 
-    this.detachPlayerFromCellAoI(rt, rt.schema.cellId);
-    this.leaveParty(rt);
-    this.deps.redis.clearRateLimit(client.sessionId);
-    this.deps.redis.removePlayerPresence(rt.snapshot.name);
+  private endSession(rt: PlayerRuntime): Promise<void> {
+    return (rt.ending ??= this.removeAndSave(rt));
+  }
+
+  private async removeAndSave(rt: PlayerRuntime): Promise<void> {
+    this.playerRuntimes.delete(rt.sessionId);
+    this.state.players.delete(rt.sessionId);
+    try {
+      this.detachPlayerFromCellAoI(rt, rt.schema.cellId);
+      this.leaveParty(rt);
+      this.deps.redis.clearRateLimit(rt.sessionId);
+      this.deps.redis.removePlayerPresence(rt.snapshot.name, rt.sessionId);
+      this.deps.redis.updateRoomDirectory({
+        instanceKey: this.instanceKey,
+        mapId: this.mapDef.id,
+        roomNumber: this.roomNumber,
+        isPrivate: this.isPrivate,
+        clients: this.playerRuntimes.size,
+        publicCap: this.mapDef.publicCap,
+      });
+    } catch (err) {
+      // Must not stop the save and release below, or the character could not join again
+      this.deps.logger.error('player_cleanup_failed', {
+        characterId: rt.characterId,
+        instanceKey: this.instanceKey,
+        error: internalCause(err),
+      });
+    }
 
     await this.persistPlayer(rt);
-    this.playerRuntimes.delete(client.sessionId);
-    this.state.players.delete(client.sessionId);
-
-    this.deps.redis.updateRoomDirectory({
-      instanceKey: this.instanceKey,
-      mapId: this.mapDef.id,
-      roomNumber: this.roomNumber,
-      isPrivate: this.isPrivate,
-      clients: this.playerRuntimes.size,
-      publicCap: this.mapDef.publicCap,
-    });
+    await this.payKillGold(rt);
+    // shortcut: gold still unconfirmed here is only logged (at a crash not even that); store it durably if outages outlast a session
+    for (const [idempotencyKey, { gold, monsterId }] of rt.unpaidGold) {
+      this.deps.logger.error('kill_gold_unconfirmed', { characterId: rt.characterId, monsterId, gold, idempotencyKey });
+    }
+    rt.session.release();
   }
 
   override onDispose(): void {
-    this.unsubscribeChat?.();
+    // Also runs when onCreate refused the room, which must not unlist a real one or free its key
+    if (!this.unsubscribeChat) return;
+    this.unsubscribeChat();
+    ZoneRoom.openKeys.delete(this.instanceKey);
     this.deps.redis.updateRoomDirectory({
       instanceKey: this.instanceKey,
       mapId: this.mapDef.id,
@@ -528,6 +708,20 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
     }
   }
 
+  /** The one way a line written by a player reaches another, so the block list and report evidence cannot be skipped. */
+  private deliverChat(rt: PlayerRuntime, msg: ChatMessagePayload & { fromId: string }): void {
+    if (rt.blocked.has(msg.fromId)) return;
+    rt.client.send('chat_message', msg);
+    if (msg.fromId === rt.characterId) return;
+    chatEvidence.record(rt.characterId, msg.fromId, { channel: msg.channel, text: msg.text, sentAt: msg.sentAt ?? Date.now() });
+  }
+
+  private deliverChatToCell(cellId: string, msg: ChatMessagePayload & { fromId: string }): void {
+    for (const rt of this.playerRuntimes.values()) {
+      if (rt.schema.cellId === cellId) this.deliverChat(rt, msg);
+    }
+  }
+
   private updateDirectoryAndPresence(rt: PlayerRuntime): void {
     this.deps.redis.updateRoomDirectory({
       instanceKey: this.instanceKey,
@@ -549,24 +743,70 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
     });
   }
 
+  private progressPatch(rt: PlayerRuntime, snapshot: CharacterSnapshot): CharacterProgressPatch {
+    return {
+      level: snapshot.level,
+      xp: snapshot.xp,
+      activeClassId: snapshot.activeClassId,
+      currentMapId: this.mapDef.id,
+      currentCellId: rt.schema.cellId,
+      appearance: snapshot.appearance,
+      equipped: snapshot.equipped,
+      enhancements: snapshot.enhancements,
+      classes: snapshot.classes,
+      quests: snapshot.quests,
+      reputations: snapshot.reputations,
+    };
+  }
+
+  private enqueueSave<T>(rt: PlayerRuntime, task: () => Promise<T>): Promise<T> {
+    const run = rt.saveQueue.then(task);
+    rt.saveQueue = run.catch(() => undefined);
+    return run;
+  }
+
   private async persistPlayer(rt: PlayerRuntime): Promise<void> {
     try {
-      await this.deps.repo.saveCharacterProgress(rt.characterId, {
-        level: rt.snapshot.level,
-        xp: rt.snapshot.xp,
-        activeClassId: rt.snapshot.activeClassId,
-        currentMapId: this.mapDef.id,
-        currentCellId: rt.schema.cellId,
-        appearance: rt.snapshot.appearance,
-        equipped: rt.snapshot.equipped,
-        enhancements: rt.snapshot.enhancements,
-        classes: rt.snapshot.classes,
-        quests: rt.snapshot.quests,
-        reputations: rt.snapshot.reputations,
+      await this.enqueueSave(rt, () => this.deps.repo.saveCharacterProgress(rt.characterId, this.progressPatch(rt, rt.snapshot)));
+    } catch (err) {
+      this.deps.logger.error('character_save_failed', {
+        characterId: rt.characterId,
+        instanceKey: this.instanceKey,
+        error: internalCause(err),
       });
-    } catch {
-      // Non-fatal during shutdown
     }
+  }
+
+  /** Never rejects. A failed payment stays owed under the same key, so retrying it cannot pay twice. */
+  private async payKillGold(rt: PlayerRuntime): Promise<void> {
+    if (rt.unpaidGold.size === 0) return;
+    await this.enqueueSave(rt, async () => {
+      for (const [key, { gold, monsterId }] of rt.unpaidGold) {
+        try {
+          const bal = await this.deps.repo.grantCurrency(rt.characterId, { gold }, `kill:${monsterId}`, key);
+          rt.unpaidGold.delete(key);
+          rt.snapshot.gold = bal.gold;
+          rt.snapshot.gems = bal.gems;
+          if (!rt.ending) this.sendPrivateSync(rt);
+        } catch (err) {
+          this.deps.logger.error('kill_gold_failed', { characterId: rt.characterId, monsterId, gold, error: internalCause(err) });
+          return;
+        }
+      }
+    });
+  }
+
+  private async autosave(): Promise<void> {
+    if (this.autosaving) return;
+    this.autosaving = true;
+    // One player at a time, so a full room does not take every database connection
+    for (const rt of [...this.playerRuntimes.values()]) {
+      // After the final save another session may own this character
+      if (rt.ending) continue;
+      await this.persistPlayer(rt);
+      await this.payKillGold(rt);
+    }
+    this.autosaving = false;
   }
 
   private recomputePlayerStats(rt: PlayerRuntime, now: number, resetVitals = false): void {
@@ -580,7 +820,10 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
     const enhancements = rt.snapshot.enhancements as Partial<Record<EnhancementSlot, EnhancementConfig>>;
     const auraMods = collectAuraModifiers(rt.auras, now);
 
+    const { armor, helm, cape } = rt.snapshot.equipped;
+    const gear = [armor, helm, cape].flatMap((itemId) => (itemId && ECONOMY_ITEMS[itemId]) || []);
     rt.derived = computeDerivedStats({
+      gear,
       level: rt.snapshot.level,
       statModel: classDef.statModel,
       enhancements,
@@ -731,10 +974,28 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
         case 'inspect_player':
           this.handleInspectPlayer(rt, intent.sessionId);
           break;
+        case 'social_refresh':
+        case 'friend_request':
+        case 'friend_action':
+        case 'guild_create':
+        case 'guild_invite':
+        case 'guild_answer':
+        case 'guild_member_action':
+        case 'guild_leave':
+        case 'guild_disband':
+        case 'block_player':
+        case 'unblock_player':
+        case 'report_player':
+          await this.social.handle(rt, intent);
+          break;
       }
     } catch (err) {
       const code = err instanceof EconomyError ? err.code : 'ACTION_FAILED';
-      client.send('action_error', { code, message: err instanceof Error ? err.message : 'Action rejected' });
+      const message = publicMessage(err);
+      if (!message) {
+        this.deps.logger.error('intent_failed', { characterId: rt.characterId, intent: intent.type, error: internalCause(err) });
+      }
+      client.send('action_error', { code, message: message ?? 'Something went wrong, please try again' });
     }
   }
 
@@ -807,6 +1068,13 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
     this.sendPrivateSync(rt);
   }
 
+  /** Tells the player which level is needed when theirs is too low. */
+  private hasLevel(rt: PlayerRuntime, minLevel = 1): boolean {
+    if (rt.snapshot.level >= minLevel) return true;
+    rt.client.send('action_error', { code: 'LEVEL_REQUIRED', message: levelRequiredMessage(minLevel) });
+    return false;
+  }
+
   private handleEquipItem(rt: PlayerRuntime, itemId: string): void {
     const def = ECONOMY_ITEMS[itemId];
     if (!def) return;
@@ -815,6 +1083,7 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
       rt.client.send('action_error', { code: 'NOT_OWNED', message: 'Item must be in Bag to equip.' });
       return;
     }
+    if (!this.hasLevel(rt, def.minLevel)) return;
     if (def.category === 'weapon' || def.category === 'armor' || def.category === 'helm' || def.category === 'cape' || def.category === 'pet') {
       rt.snapshot.equipped[def.category] = itemId;
       if (def.category === 'weapon') rt.schema.appearance.weaponId = itemId;
@@ -822,18 +1091,26 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
       if (def.category === 'helm') rt.schema.appearance.helmId = itemId;
       if (def.category === 'cape') rt.schema.appearance.capeId = itemId;
       if (def.category === 'pet') rt.schema.appearance.petId = itemId;
+      this.recomputePlayerStats(rt, Date.now());
       this.sendPrivateSync(rt);
     }
   }
 
-  private handleUnequipSlot(rt: PlayerRuntime, slot: 'weapon' | 'armor' | 'helm' | 'cape' | 'pet'): void {
+  private handleUnequipSlot(rt: PlayerRuntime, slot: GearSlot): void {
     rt.snapshot.equipped[slot] = null;
-    if (slot === 'weapon') rt.schema.appearance.weaponId = '';
-    if (slot === 'armor') rt.schema.appearance.armorId = '';
-    if (slot === 'helm') rt.schema.appearance.helmId = '';
-    if (slot === 'cape') rt.schema.appearance.capeId = '';
-    if (slot === 'pet') rt.schema.appearance.petId = '';
+    rt.schema.appearance[`${slot}Id`] = '';
+    this.recomputePlayerStats(rt, Date.now());
     this.sendPrivateSync(rt);
+  }
+
+  /** Reloads the bag and takes off worn items that are no longer in it (banked, or used up in a recipe). */
+  private async refreshInventory(rt: PlayerRuntime): Promise<void> {
+    const refreshed = await this.deps.repo.loadCharacter(rt.characterId);
+    if (!refreshed) return;
+    rt.snapshot.inventory = refreshed.inventory;
+    const removed = unequipMissing(rt.snapshot);
+    for (const slot of removed) rt.schema.appearance[`${slot}Id`] = '';
+    if (removed.length > 0) this.recomputePlayerStats(rt, Date.now());
   }
 
   private handleUpdateAppearance(rt: PlayerRuntime, intent: Extract<ClientIntent, { type: 'update_appearance' }>): void {
@@ -893,12 +1170,26 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
         rt.client.send('action_error', { code: 'NO_POTION', message: 'No Crimson Vitality Tonic in bag.' });
         return;
       }
-      bagEntry.qty -= 1;
+      // Before the await, so a second press cannot drink another one meanwhile
+      rt.skillCooldowns.set(6, now + potionDef.potionEffect.cooldownMs);
+      let left: number;
+      try {
+        left = await this.enqueueSave(rt, () => this.deps.repo.consumeItem(rt.characterId, potionDef.id, 1));
+      } catch (err) {
+        rt.skillCooldowns.set(6, cdUntil);
+        throw err;
+      }
+      // Looked up again: another action may have replaced the inventory during the await
+      const usedEntry = rt.snapshot.inventory.find((i) => i.itemId === potionDef.id && i.location === 'bag');
+      if (usedEntry) usedEntry.qty = left;
       rt.snapshot.inventory = rt.snapshot.inventory.filter((i) => i.qty > 0);
+      if (rt.schema.vitals.dead) {
+        this.sendPrivateSync(rt);
+        return;
+      }
       const healHp = Math.round(rt.schema.vitals.maxHp * (potionDef.potionEffect.healHpPct ?? 0.4));
       rt.schema.vitals.hp = Math.min(rt.schema.vitals.maxHp, rt.schema.vitals.hp + healHp);
       rt.schema.vitals.mp = clampMana(rt.schema.vitals.mp + (potionDef.potionEffect.restoreMp ?? 30));
-      rt.skillCooldowns.set(6, now + potionDef.potionEffect.cooldownMs);
       this.sendToCell(rt.schema.cellId, 'combat_event', {
         kind: 'heal',
         sourceId: rt.sessionId,
@@ -1022,6 +1313,12 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
         .filter((p) => !p.schema.vitals.dead && p.schema.cellId === rt.schema.cellId)
         .slice(0, 6);
       for (const ally of allies) {
+        if (ally.schema.vitals.hp < ally.schema.vitals.maxHp) {
+          // Zero threat shares the kill reward without pulling the monster onto the healer
+          for (const m of this.monsterRuntimes.values()) {
+            if (m.threatTable.has(ally.sessionId) && !m.threatTable.has(rt.sessionId) && m.cellId === rt.schema.cellId) m.threatTable.set(rt.sessionId, 0);
+          }
+        }
         ally.schema.vitals.hp = Math.min(ally.schema.vitals.maxHp, ally.schema.vitals.hp + healAmt);
         this.sendToCell(rt.schema.cellId, 'combat_event', {
           kind: 'heal',
@@ -1035,7 +1332,8 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
       }
       const mpGain = computeManaModelGain(manaModel, 'heal_cast');
       rt.schema.vitals.mp = clampMana(rt.schema.vitals.mp + mpGain.manaDelta);
-      this.triggerForgePerks(rt, skill.slot === 3 ? 'skill3' : skill.slot === 5 ? 'skill5' : 'auto_hit', 0, now);
+      if (skill.slot === 3) this.triggerForgePerks(rt, 'skill3', 0, now);
+      if (skill.slot === 5) this.triggerForgePerks(rt, 'skill5', 0, now);
       return;
     }
 
@@ -1141,9 +1439,8 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
         syncSchemaAuras(target.schema.auras, target.auras, now);
       }
 
-      // Soulbinder Drain Essence heal
-      if (skill.id === 'so_drain') {
-        const drainHeal = Math.round(res.finalDamage * 0.6);
+      if (skill.lifestealPct) {
+        const drainHeal = Math.round(res.finalDamage * skill.lifestealPct * rt.derived.healOutMult);
         rt.schema.vitals.hp = Math.min(rt.schema.vitals.maxHp, rt.schema.vitals.hp + drainHeal);
       }
 
@@ -1157,6 +1454,8 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
         anim: skill.anim,
         skillName: skill.name,
       });
+      // Before the phase and death checks below, so they also see the damage a perk adds
+      if (skill.slot === 1 && target.schema.hp > 0) this.triggerForgePerks(rt, 'auto_hit', res.finalDamage, now, target);
 
       // Check 3-phase Raid Boss transition
       if (target.def.isRaidBoss && target.schema.hp > 0) {
@@ -1164,12 +1463,10 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
         if (nextPhase !== target.schema.phase) {
           target.schema.phase = nextPhase;
           this.sendToCell(target.cellId, 'boss_phase', {
+            from: target.def.name,
             monsterId: target.id,
             phase: nextPhase,
-            banner:
-              nextPhase === 2
-                ? 'PHASE 2: Malakor tears open the Fracture! Dodge Rift Collapse zones!'
-                : 'PHASE 3: OBLIVION AWAKENS! Tank Taunt or Dodge Oblivion Cleave!',
+            banner: (nextPhase === 2 ? target.def.raidText?.phase2 : target.def.raidText?.phase3) ?? `PHASE ${nextPhase}`,
           });
         }
       }
@@ -1183,7 +1480,6 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
     if (totalDealt > 0) {
       const mp = computeManaModelGain(manaModel, anyCrit ? 'crit' : 'hit');
       rt.schema.vitals.mp = clampMana(rt.schema.vitals.mp + mp.manaDelta);
-      if (skill.slot === 1) this.triggerForgePerks(rt, 'auto_hit', totalDealt, now);
       if (anyCrit) this.triggerForgePerks(rt, 'crit', totalDealt, now);
       if (skill.slot === 3) this.triggerForgePerks(rt, 'skill3', totalDealt, now);
       if (skill.slot === 5) this.triggerForgePerks(rt, 'skill5', totalDealt, now);
@@ -1195,6 +1491,7 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
     trigger: 'auto_hit' | 'crit' | 'damaged' | 'skill3' | 'skill5',
     damageDealt: number,
     now: number,
+    target?: MonsterRuntime,
   ): void {
     const enh = rt.snapshot.enhancements as Partial<Record<EnhancementSlot, EnhancementConfig>>;
     for (const cfg of Object.values(enh)) {
@@ -1212,6 +1509,18 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
         now,
       );
       if (!proc) continue;
+      if (proc.bonusDamage && target) {
+        target.schema.hp = Math.max(0, target.schema.hp - proc.bonusDamage);
+        target.threatTable.set(rt.sessionId, (target.threatTable.get(rt.sessionId) ?? 0) + proc.bonusDamage);
+        this.deps.metrics.totalCombatEvents += 1;
+        this.sendToCell(rt.schema.cellId, 'combat_event', {
+          kind: 'dot',
+          sourceId: rt.sessionId,
+          targetId: target.id,
+          amount: proc.bonusDamage,
+          label: 'Emberbrand',
+        });
+      }
       if (proc.healHp) {
         rt.schema.vitals.hp = Math.min(rt.schema.vitals.maxHp, rt.schema.vitals.hp + proc.healHp);
         this.sendToCell(rt.schema.cellId, 'combat_event', {
@@ -1229,7 +1538,7 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
           sourceId: rt.sessionId,
           targetId: rt.sessionId,
           amount: proc.manaGain,
-          label: 'Elysium Flow',
+          label: 'Wellspring Flow',
         });
       }
       if (proc.grantAura) {
@@ -1254,18 +1563,11 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
     m.threatTable.clear();
 
     for (const rt of contributors) {
-      // Award Gold atomically via repository
-      const bal = await this.deps.repo.grantCurrency(rt.characterId, { gold: m.def.gold }, `kill:${m.def.id}`);
-      rt.snapshot.gold = bal.gold;
-      rt.snapshot.gems = bal.gems;
+      // Paid after the loop body; not awaited, so a player cannot leave before the other rewards are applied
+      rt.unpaidGold.set(`kill:${crypto.randomUUID()}`, { gold: m.def.gold, monsterId: m.def.id });
 
       // XP & Level-Up
-      rt.snapshot.xp += m.def.xp;
-      while (rt.snapshot.level < LEVEL_CAP && rt.snapshot.xp >= xpToNextLevel(rt.snapshot.level)) {
-        rt.snapshot.xp -= xpToNextLevel(rt.snapshot.level);
-        rt.snapshot.level += 1;
-        this.recomputePlayerStats(rt, now, true);
-      }
+      if (addXp(rt.snapshot, m.def.xp)) this.recomputePlayerStats(rt, now, true);
 
       // Class Points & Rank 1..10 passives
       const clsId = rt.snapshot.activeClassId;
@@ -1328,6 +1630,7 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
       }
 
       this.sendPrivateSync(rt);
+      void this.payKillGold(rt);
     }
   }
 
@@ -1348,8 +1651,7 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
       qty: drop.qty,
     });
     rt.pendingDrops.delete(dropId);
-    const refreshed = await this.deps.repo.loadCharacter(rt.characterId);
-    if (refreshed) rt.snapshot.inventory = refreshed.inventory;
+    await this.refreshInventory(rt);
     this.sendPrivateSync(rt);
   }
 
@@ -1357,20 +1659,47 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
     const def = QUESTS[questId];
     if (!def) return;
     const prev = rt.snapshot.quests[questId];
-    rt.snapshot.quests[questId] = {
-      status: 'active',
-      progress: {},
-      completedCount: prev?.completedCount ?? 0,
-    };
+    if (prev?.status === 'active') return;
+    const lock = questLock(def, rt.snapshot.level, rt.snapshot.quests, Date.now());
+    if (lock) {
+      rt.client.send('action_error', lock);
+      return;
+    }
+    if (def.viaNpc && !this.atQuestNpc(rt, def.giverNpcId)) return;
+    rt.snapshot.quests[questId] = { completedCount: 0, ...prev, status: 'active', progress: {} };
+    // The giver who is also the talk target has just been met
+    if (def.viaNpc) this.progressTalkObjectives(rt, def.giverNpcId);
     this.sendPrivateSync(rt);
+  }
+
+  /** Whether the NPC is in the player's cell; tells the player where to go if not. */
+  private atQuestNpc(rt: PlayerRuntime, npcId: string): boolean {
+    if (this.mapDef.cells[rt.schema.cellId]?.npcs.some((n) => n.id === npcId)) return true;
+    const places = Object.values(WORLD_MAPS).flatMap((map) =>
+      Object.values(map.cells).flatMap((cell) => cell.npcs.map((npc) => ({ npc, map }))),
+    );
+    const place = places.find((p) => p.npc.id === npcId);
+    const where = place ? `${place.npc.name} in ${place.map.name}` : npcId;
+    rt.client.send('action_error', { code: 'NPC_REQUIRED', message: `Talk to ${where}.` });
+    return false;
   }
 
   private handleQuestAbandon(rt: PlayerRuntime, questId: string): void {
-    delete rt.snapshot.quests[questId];
+    const prev = rt.snapshot.quests[questId];
+    // The count identifies the next payout; losing it would make that payout look like a duplicate
+    if (prev?.completedCount) rt.snapshot.quests[questId] = { ...prev, status: 'completed', progress: {} };
+    else delete rt.snapshot.quests[questId];
     this.sendPrivateSync(rt);
   }
 
-  private async handleQuestTurnIn(rt: PlayerRuntime, questId: string): Promise<void> {
+  private handleQuestTurnIn(rt: PlayerRuntime, questId: string): Promise<void> {
+    const def = QUESTS[questId];
+    // Checked on arrival only: walking off while the payout saves does not undo it
+    if (def?.viaNpc && !this.atQuestNpc(rt, questTurnInNpcId(def))) return Promise.resolve();
+    return this.enqueueSave(rt, () => this.completeQuest(rt, questId));
+  }
+
+  private async completeQuest(rt: PlayerRuntime, questId: string): Promise<void> {
     const def = QUESTS[questId];
     const qState = rt.snapshot.quests[questId];
     if (!def || !qState || qState.status !== 'active') return;
@@ -1382,45 +1711,41 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
       }
     }
 
-    qState.status = 'completed';
-    qState.completedCount += 1;
-    qState.progress = {};
+    const completion = qState.completedCount + 1;
+    const classId = rt.snapshot.activeClassId;
+    const rewarded = structuredClone(rt.snapshot);
+    const completed = {
+      status: 'completed' as const,
+      progress: {},
+      completedCount: completion,
+      ...(def.daily && { lastCompletedAt: Date.now() }),
+    };
+    applyQuestCompletion(rewarded, def, classId, completed);
 
-    const bal = await this.deps.repo.grantCurrency(
-      rt.characterId,
-      { gold: def.rewards.gold, gems: def.rewards.gems ?? 0 },
-      `quest:${questId}`,
-    );
-    rt.snapshot.gold = bal.gold;
-    rt.snapshot.gems = bal.gems;
-    rt.snapshot.xp += def.rewards.xp;
-    const cls = rt.snapshot.classes[rt.snapshot.activeClassId] ?? { classPoints: 0, unlocked: true };
-    cls.classPoints += def.rewards.cp;
-    rt.snapshot.classes[rt.snapshot.activeClassId] = cls;
-
-    if (def.rewards.factionRep) {
-      rt.snapshot.reputations[def.rewards.factionRep.factionId] =
-        (rt.snapshot.reputations[def.rewards.factionRep.factionId] ?? 0) + def.rewards.factionRep.amount;
+    const res = await this.deps.repo.completeQuest({
+      characterId: rt.characterId,
+      questId,
+      completion,
+      gold: def.rewards.gold,
+      gems: questGems(def, qState.completedCount),
+      items: (def.rewards.itemIds ?? []).map(toItemSpec).filter((spec) => spec !== null),
+      progress: this.progressPatch(rt, rewarded),
+    });
+    rt.snapshot.gold = res.gold;
+    rt.snapshot.gems = res.gems;
+    if (res.status === 'duplicate_ignored') {
+      rt.snapshot.quests[questId] = completed;
+      this.sendPrivateSync(rt);
+      rt.client.send('action_error', { code: 'QUEST_ALREADY_REWARDED', message: 'This quest was already rewarded.' });
+      return;
     }
+
+    // Kills may have changed the live snapshot during the await, so add the rewards instead of replacing it
+    const leveledUp = applyQuestCompletion(rt.snapshot, def, classId, completed);
     if (def.rewards.itemIds) {
-      for (const itemId of def.rewards.itemIds) {
-        const spec = toItemSpec(itemId);
-        if (!spec) continue;
-        try {
-          await this.deps.repo.acceptDrop({
-            characterId: rt.characterId,
-            dropId: `qreward:${questId}:${qState.completedCount}:${itemId}`,
-            spec,
-            qty: 1,
-          });
-        } catch {
-          // Ignore if unique already owned or bag full
-        }
-      }
-      const refreshed = await this.deps.repo.loadCharacter(rt.characterId);
-      if (refreshed) rt.snapshot.inventory = refreshed.inventory;
+      await this.refreshInventory(rt);
     }
-    this.recomputePlayerStats(rt, Date.now(), false);
+    this.recomputePlayerStats(rt, Date.now(), leveledUp);
     this.sendPrivateSync(rt);
   }
 
@@ -1431,6 +1756,7 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
       rt.client.send('action_error', { code: 'NOT_FOR_SALE', message: 'Item is not available for purchase.' });
       return;
     }
+    if (!this.hasLevel(rt, def.minLevel)) return;
     const bal = await this.deps.repo.spendCurrency(
       rt.characterId,
       { gold: def.goldPrice, gems: def.gemPrice },
@@ -1450,8 +1776,7 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
     }
     rt.snapshot.gold = bal.gold;
     rt.snapshot.gems = bal.gems;
-    const refreshed = await this.deps.repo.loadCharacter(rt.characterId);
-    if (refreshed) rt.snapshot.inventory = refreshed.inventory;
+    await this.refreshInventory(rt);
     this.sendPrivateSync(rt);
   }
 
@@ -1466,7 +1791,7 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
       if (repRankForPoints(pts) < recipe.requiredFaction.rank) {
         rt.client.send('action_error', {
           code: 'REP_REQUIRED',
-          message: `Requires ${recipe.requiredFaction.factionId} Rank ${recipe.requiredFaction.rank}.`,
+          message: `Requires ${FACTIONS[recipe.requiredFaction.factionId]?.name} Rank ${recipe.requiredFaction.rank}.`,
         });
         return;
       }
@@ -1483,17 +1808,9 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
     });
     rt.snapshot.gold = crafted.gold;
 
-    // Unlock Templar / Soulbinder class immediately if crafted class token!
-    if (recipe.outputItemId === 'class_templar') {
-      rt.snapshot.classes.templar = rt.snapshot.classes.templar ?? { classPoints: 0, unlocked: true };
-      rt.snapshot.classes.templar.unlocked = true;
-    } else if (recipe.outputItemId === 'class_soulbinder') {
-      rt.snapshot.classes.soulbinder = rt.snapshot.classes.soulbinder ?? { classPoints: 0, unlocked: true };
-      rt.snapshot.classes.soulbinder.unlocked = true;
-    }
+    unlockClassFromToken(rt.snapshot, recipe.outputItemId);
 
-    const refreshed = await this.deps.repo.loadCharacter(rt.characterId);
-    if (refreshed) rt.snapshot.inventory = refreshed.inventory;
+    await this.refreshInventory(rt);
     this.sendPrivateSync(rt);
   }
 
@@ -1504,8 +1821,7 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
     qty: number,
   ): Promise<void> {
     await this.deps.repo.transferBankItem(rt.characterId, itemId, direction, qty);
-    const refreshed = await this.deps.repo.loadCharacter(rt.characterId);
-    if (refreshed) rt.snapshot.inventory = refreshed.inventory;
+    await this.refreshInventory(rt);
     this.sendPrivateSync(rt);
   }
 
@@ -1515,6 +1831,7 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
     if (!exit) return;
 
     if (exit.targetMap && exit.targetMap !== this.mapDef.id) {
+      if (!this.hasLevel(rt, WORLD_MAPS[exit.targetMap]?.minLevel)) return;
       const resolved = this.deps.redis.resolveJoinTarget(exit.targetMap);
       if (resolved) {
         rt.client.send('room_transfer', {
@@ -1542,6 +1859,19 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
     this.updateDirectoryAndPresence(rt);
   }
 
+  /** Returns whether any quest progressed. */
+  private progressTalkObjectives(rt: PlayerRuntime, npcId: string): boolean {
+    if (rt.schema.vitals.dead) return false;
+    let progressed = false;
+    for (const [questId, quest] of Object.entries(rt.snapshot.quests)) {
+      if (quest.status !== 'active' || quest.progress[npcId]) continue;
+      if (!QUESTS[questId]?.objectives.some((o) => o.kind === 'talk' && o.targetId === npcId)) continue;
+      quest.progress[npcId] = 1;
+      progressed = true;
+    }
+    return progressed;
+  }
+
   private handleNpcInteract(rt: PlayerRuntime, npcId: string): void {
     const cell = this.mapDef.cells[rt.schema.cellId];
     const npc = cell?.npcs.find((n) => n.id === npcId);
@@ -1550,6 +1880,7 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
       rt.schema.vitals.hp = rt.schema.vitals.maxHp;
       rt.schema.vitals.mp = MAX_MANA;
     }
+    if (this.progressTalkObjectives(rt, npc.id)) this.sendPrivateSync(rt);
     rt.client.send('npc_dialog', { npcId: npc.id, name: npc.name, role: npc.role });
   }
 
@@ -1566,6 +1897,12 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
     }
 
     const trimmed = text.trim();
+    // Handled whatever the channel: unknown commands fall through to zone chat, which would leak guild talk
+    const guildCommand = /^\/g(?:\s+([\s\S]*))?$/i.exec(trimmed);
+    if (guildCommand) {
+      this.sendGuildChat(rt, guildCommand[1] ?? '', now);
+      return;
+    }
     if (trimmed.startsWith('/')) {
       const [cmdRaw, ...rest] = trimmed.split(/\s+/);
       const cmd = cmdRaw!.toLowerCase();
@@ -1579,24 +1916,23 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
         return;
       }
       if (cmd === '/goto' && rest[0]) {
-        const found = this.deps.redis.findPlayerByName(rest[0]);
-        if (!found) {
-          rt.client.send('chat_message', { channel: 'system', from: 'System', text: `Player "${rest[0]}" not found.` });
+        // Names can contain spaces, so the whole rest of the line is the name
+        const name = trimmed.slice(cmdRaw!.length).trim();
+        const found = this.deps.redis.findPlayerByName(name);
+        const hidden = found && (await this.deps.repo.social.blockedIds(found.characterId)).includes(rt.characterId);
+        if (this.playerRuntimes.get(rt.sessionId) !== rt) return;
+        // Looked up again: the target may have left or moved during the await
+        const current = found && !hidden ? this.deps.redis.findPlayerByName(name) : null;
+        if (!current || current.characterId !== found!.characterId) {
+          rt.client.send('chat_message', { channel: 'system', from: 'System', text: `Player "${name}" not found.` });
           return;
         }
-        const numMatch = found.instanceKey.match(/-(\d+)$/);
-        const roomNumber = numMatch ? Number.parseInt(numMatch[1]!, 10) : 1;
-        rt.client.send('room_transfer', {
-          mapId: found.mapId,
-          roomNumber,
-          instanceKey: found.instanceKey,
-          isPrivate: roomNumber >= 1000,
-          targetCell: found.cellId,
-        });
+        this.transferToPlayer(rt, current);
         return;
       }
       if (cmd === '/house') {
-        const houseRoom = 5000 + (rt.characterId.charCodeAt(0) % 4000);
+        // 48 bits of the character id: a room of their own, above the numbers players type or overflow uses
+        const houseRoom = 10_000 + Number.parseInt(rt.characterId.replaceAll('-', '').slice(0, 12), 16);
         rt.client.send('room_transfer', {
           mapId: 'citadel-hub',
           roomNumber: houseRoom,
@@ -1607,14 +1943,19 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
       }
       if (cmd === '/dance' || cmd === '/wave') {
         rt.schema.anim = cmd === '/dance' ? 'emote_dance' : 'emote_wave';
-        this.sendToCell(rt.schema.cellId, 'chat_message', {
+        this.deliverChatToCell(rt.schema.cellId, {
           channel: 'emote',
           from: rt.snapshot.name,
+          fromId: rt.characterId,
           text: cmd === '/dance' ? 'breaks into a victory dance!' : 'waves warmly!',
         });
         return;
       }
       if (cmd === '/grantgems') {
+        if (!this.deps.devCommands) {
+          rt.client.send('chat_message', { channel: 'system', from: 'System', text: 'Dev commands are disabled on this server.' });
+          return;
+        }
         const amt = clamp(Number.parseInt(rest[0] ?? '500', 10) || 500, 1, 5000);
         const bal = await this.deps.repo.grantCurrency(rt.characterId, { gems: amt }, 'demo_cmd');
         rt.snapshot.gems = bal.gems;
@@ -1624,46 +1965,74 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
       }
       if (cmd === '/w' && rest.length >= 2) {
         const [to, ...msgParts] = rest;
-        this.deps.redis.publishChat({
-          channel: 'whisper',
-          fromName: rt.snapshot.name,
-          targetName: to,
-          text: msgParts.join(' '),
-          sentAt: now,
-        });
-        rt.client.send('chat_message', { channel: 'whisper', from: `To ${to}`, text: msgParts.join(' ') });
+        this.sendWhisper(rt, to!, msgParts.join(' '), now);
         return;
       }
     }
 
     if (channel === 'zone') {
-      this.sendToCell(rt.schema.cellId, 'chat_message', {
+      this.deliverChatToCell(rt.schema.cellId, {
         channel: 'zone',
         from: rt.snapshot.name,
+        fromId: rt.characterId,
         text: trimmed,
         sentAt: now,
       });
+    } else if (channel === 'guild') {
+      this.sendGuildChat(rt, trimmed, now);
+    } else if (channel === 'whisper') {
+      if (targetName) this.sendWhisper(rt, targetName, trimmed, now);
     } else {
       this.deps.redis.publishChat({
         channel,
         fromName: rt.snapshot.name,
-        targetName,
+        fromId: rt.characterId,
         partyId: rt.schema.partyId || undefined,
-        guildTag: rt.schema.guildTag || undefined,
         text: trimmed,
         sentAt: now,
       });
     }
   }
 
+  private sendWhisper(rt: PlayerRuntime, to: string, text: string, now: number): void {
+    this.deps.redis.publishChat({ channel: 'whisper', fromName: rt.snapshot.name, fromId: rt.characterId, targetName: to, text, sentAt: now });
+    rt.client.send('chat_message', { channel: 'whisper', from: `To ${to}`, text });
+  }
+
+  private sendGuildChat(rt: PlayerRuntime, text: string, now: number): void {
+    if (!rt.guildId) {
+      rt.client.send('action_error', { code: 'NOT_IN_GUILD', message: 'You are not in a guild.' });
+    } else if (!text) {
+      rt.client.send('chat_message', { channel: 'system', from: 'System', text: 'Usage: /g <message>' });
+    } else {
+      this.deps.redis.publishChat({ channel: 'guild', fromName: rt.snapshot.name, fromId: rt.characterId, guildId: rt.guildId, text, sentAt: now });
+    }
+  }
+
+  private transferToPlayer(rt: PlayerRuntime, found: PlayerPresenceEntry): void {
+    const numMatch = found.instanceKey.match(/-(\d+)$/);
+    const roomNumber = numMatch ? Number.parseInt(numMatch[1]!, 10) : 1;
+    rt.client.send('room_transfer', {
+      mapId: found.mapId,
+      roomNumber,
+      instanceKey: found.instanceKey,
+      isPrivate: roomNumber >= 1000,
+      targetCell: found.cellId,
+    });
+  }
+
   private handleCrossRoomChat(msg: CrossRoomMessage): void {
+    if (msg.channel === 'social') {
+      this.social.onUpdate(msg);
+      return;
+    }
     for (const rt of this.playerRuntimes.values()) {
-      if (msg.channel === 'whisper' && msg.targetName && rt.snapshot.name.toLowerCase() === msg.targetName.toLowerCase()) {
-        rt.client.send('chat_message', { channel: 'whisper', from: msg.fromName, text: msg.text, sentAt: msg.sentAt });
-      } else if (msg.channel === 'party' && msg.partyId && rt.schema.partyId === msg.partyId) {
-        rt.client.send('chat_message', { channel: 'party', from: msg.fromName, text: msg.text, sentAt: msg.sentAt });
-      } else if (msg.channel === 'guild' && msg.guildTag && rt.schema.guildTag === msg.guildTag) {
-        rt.client.send('chat_message', { channel: 'guild', from: msg.fromName, text: msg.text, sentAt: msg.sentAt });
+      const heard =
+        (msg.channel === 'whisper' && msg.targetName?.toLowerCase() === rt.snapshot.name.toLowerCase()) ||
+        (msg.channel === 'party' && msg.partyId && rt.schema.partyId === msg.partyId) ||
+        (msg.channel === 'guild' && msg.guildId && rt.guildId === msg.guildId);
+      if (heard) {
+        this.deliverChat(rt, { channel: msg.channel, from: msg.fromName, fromId: msg.fromId, text: msg.text, sentAt: msg.sentAt });
       }
     }
   }
@@ -1677,24 +2046,48 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
       const target = [...this.playerRuntimes.values()].find(
         (p) => p.snapshot.name.toLowerCase() === targetName.toLowerCase(),
       );
-      if (!target || target.sessionId === rt.sessionId) return;
+      if (target === rt) return;
+      // All checked before a party exists: its id is visible to others
+      if (target && rt.blocked.has(target.characterId)) {
+        rt.client.send('action_error', { code: 'TARGET_BLOCKED', message: 'Unblock this player first.' });
+        return;
+      }
+      // One answer for both, so a blocked player cannot tell
+      if (!target || target.blocked.has(rt.characterId)) {
+        rt.client.send('action_error', { code: 'CANNOT_INVITE', message: 'You cannot invite that player right now.' });
+        return;
+      }
       if (!rt.schema.partyId) {
         const pid = `party_${crypto.randomUUID().slice(0, 8)}`;
         rt.schema.partyId = pid;
         this.parties.set(pid, new Set([rt.sessionId]));
       }
-      target.partyInviteFrom = rt.schema.partyId;
+      target.partyInviteFrom = { partyId: rt.schema.partyId, inviterId: rt.characterId };
       target.client.send('party_invite', { from: rt.snapshot.name, partyId: rt.schema.partyId });
       return;
     }
     if (action === 'accept' && rt.partyInviteFrom) {
-      const members = this.parties.get(rt.partyInviteFrom);
+      const { partyId } = rt.partyInviteFrom;
+      const members = this.parties.get(partyId);
       if (!members || members.size >= MAX_PARTY_SIZE) return;
       this.leaveParty(rt);
       members.add(rt.sessionId);
-      rt.schema.partyId = rt.partyInviteFrom;
+      rt.schema.partyId = partyId;
       rt.partyInviteFrom = null;
       this.updateDirectoryAndPresence(rt);
+    }
+  }
+
+  private cancelPartyInvites(characterId: string, otherId: string): void {
+    for (const rt of this.playerRuntimes.values()) {
+      const invite = rt.partyInviteFrom;
+      if (!invite) continue;
+      const between =
+        (rt.characterId === characterId && invite.inviterId === otherId) ||
+        (rt.characterId === otherId && invite.inviterId === characterId);
+      if (!between) continue;
+      rt.partyInviteFrom = null;
+      rt.client.send('party_invite_cancelled', { partyId: invite.partyId });
     }
   }
 
@@ -1714,6 +2107,7 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
     if (!target) return;
     rt.client.send('inspect_result', {
       sessionId: target.sessionId,
+      characterId: target.characterId,
       name: target.snapshot.name,
       level: target.snapshot.level,
       classId: target.snapshot.activeClassId,
@@ -1815,11 +2209,7 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
     for (const [tid, tg] of this.telegraphs.entries()) {
       if (now < tg.resolvesAt) continue;
       this.resolveTelegraph(tg, now);
-      this.telegraphs.delete(tid);
-      this.state.telegraphs.delete(tid);
-      for (const p of this.playerRuntimes.values()) {
-        if (p.schema.cellId === tg.cellId) p.client.view?.remove(tg.schema);
-      }
+      this.removeTelegraph(tid, tg);
     }
 
     // 3. Update Monsters & Raid Boss AI
@@ -1868,6 +2258,13 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
         if (m.schema.dead) continue;
       }
 
+      const soloBoss = m.def.isRaidBoss ? undefined : m.def.phaseTwo;
+      if (soloBoss && m.schema.phase === 1 && m.schema.hp <= m.def.maxHp * SOLO_SLAM_HP_RATIO) {
+        m.schema.phase = 2;
+        m.nextTelegraphAt = now + SOLO_SLAM_FIRST_MS;
+        this.sendToCell(m.cellId, 'boss_phase', { from: m.def.name, monsterId: m.id, phase: 2, banner: soloBoss.banner });
+      }
+
       // Select target (TAUNT/FOCUS overrides threat table!)
       const livingInCell = new Set<string>();
       for (const p of this.playerRuntimes.values()) {
@@ -1875,22 +2272,32 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
       }
       const targetSid = resolveMonsterTarget(m.auras, m.threatTable, livingInCell, now);
       m.schema.targetSessionId = targetSid ?? '';
-      if (!targetSid) continue;
+      if (!targetSid) {
+        // Otherwise dying and walking back would finish a half-dead boss
+        if (soloBoss && (m.schema.hp < m.def.maxHp || m.schema.phase !== 1)) this.resetSoloBoss(m);
+        continue;
+      }
 
       const targetPlayer = this.playerRuntimes.get(targetSid);
       if (!targetPlayer) continue;
       if (hasAuraKind(m.auras, 'STUN', now)) continue;
 
-      // Raid Boss Telegraph & Nuke Mechanics (Malakor)
+      // Raid Boss Telegraph & Nuke Mechanics
       if (m.def.isRaidBoss) {
         if (now >= m.nextTelegraphAt) {
           m.nextTelegraphAt = now + (m.schema.phase >= 3 ? 5500 : 7500);
-          this.spawnTelegraph(m, 'ground_aoe', 'Rift Collapse — MOVE!', targetPlayer.schema.x, targetPlayer.schema.y, 145, now + 2200);
+          this.spawnTelegraph(m, 'ground_aoe', m.def.raidText?.groundAoe ?? 'MOVE!', targetPlayer.schema.x, targetPlayer.schema.y, 145, now + 2200);
         }
         if (m.schema.phase >= 2 && now >= m.nextNukeAt) {
           m.nextNukeAt = now + (m.schema.phase >= 3 ? 11000 : 15000);
-          this.spawnTelegraph(m, 'nuke_cleave', 'Oblivion Cleave — TAUNT or DODGE!', m.schema.x, m.schema.y, 999, now + 2500);
+          this.spawnTelegraph(m, 'nuke_cleave', m.def.raidText?.nukeCleave ?? 'TAUNT or DODGE!', m.schema.x, m.schema.y, 999, now + 2500);
         }
+      }
+
+      if (soloBoss && m.schema.phase === 2 && now >= m.nextTelegraphAt) {
+        m.nextTelegraphAt = now + SOLO_SLAM_EVERY_MS;
+        const { x, y } = targetPlayer.schema;
+        this.spawnTelegraph(m, 'ground_aoe', soloBoss.telegraphLabel, x, y, SOLO_SLAM_RADIUS, now + SOLO_SLAM_WARNING_MS);
       }
 
       // Regular Monster Attack
@@ -1922,6 +2329,25 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
     }
   }
 
+  private removeTelegraph(tid: string, tg: ActiveTelegraph): void {
+    this.telegraphs.delete(tid);
+    this.state.telegraphs.delete(tid);
+    for (const p of this.playerRuntimes.values()) {
+      if (p.schema.cellId === tg.cellId) p.client.view?.remove(tg.schema);
+    }
+  }
+
+  private resetSoloBoss(m: MonsterRuntime): void {
+    m.schema.hp = m.def.maxHp;
+    m.schema.phase = 1;
+    m.threatTable.clear();
+    m.auras.clear();
+    syncSchemaAuras(m.schema.auras, m.auras, Date.now());
+    for (const [tid, tg] of this.telegraphs) {
+      if (tg.monsterId === m.id) this.removeTelegraph(tid, tg);
+    }
+  }
+
   private resolveTelegraph(tg: ActiveTelegraph, now: number): void {
     const m = this.monsterRuntimes.get(tg.monsterId);
     if (!m || m.schema.dead) return;
@@ -1930,7 +2356,7 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
       for (const p of this.playerRuntimes.values()) {
         if (p.schema.cellId !== tg.cellId || p.schema.vitals.dead) continue;
         if (Math.hypot(p.schema.x - tg.x, p.schema.y - tg.y) <= tg.radius) {
-          this.applyMonsterHitToPlayer(m, p, 2.2, true, now);
+          this.applyMonsterHitToPlayer(m, p, m.def.isRaidBoss ? 2.2 : SOLO_SLAM_DAMAGE_MULT, true, now);
         }
       }
       return;

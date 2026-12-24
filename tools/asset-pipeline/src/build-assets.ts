@@ -276,6 +276,22 @@ async function main() {
     }
     biomeBundles[`map-${mapId}`] = { version: '2.0.0', assets: entries };
   }
+
+  // Content-update maps exist only as painted rasters; layer 0 alone is opaque.
+  for (const mapId of hd.derivedMapIds) {
+    const entries: AssetEntry[] = [];
+    for (const [i, file] of ['l0_sky', 'l1_far', 'l2_mid', 'l3_ground', 'l4_atmo'].entries()) {
+      const relSrc = `maps/${mapId}/${file}.webp`;
+      entries.push(
+        await makeAssetEntry(`${mapId}_${file.slice(3)}`, 'parallax', resolve(OUT_ASSETS, relSrc), `/assets/${relSrc}`, {
+          width: 2400,
+          height: 1080,
+          premultipliedAlpha: i > 0,
+        }),
+      );
+    }
+    biomeBundles[`map-${mapId}`] = { version: '2.0.0', assets: entries };
+  }
   const refreshedMapEntries = Object.values(biomeBundles).flatMap((b) => b.assets);
 
   // Hash final HD entity sprites into manifest
@@ -351,7 +367,7 @@ async function main() {
 
   const manifestPath = resolve(OUT_ASSETS, 'assets.manifest.json');
   await writeFile(manifestPath, JSON.stringify(manifest, null, 2), 'utf8');
-  console.log(`Built ${coreEntries.length + hdHeroEntries.length + entityEntries.length + refreshedMapEntries.length} assets (HD maps: ${hd.hdMapIds.join(', ')}) -> ${manifestPath} (buildHash=${buildHash.slice(0, 12)})`);
+  console.log(`Built ${coreEntries.length + hdHeroEntries.length + entityEntries.length + refreshedMapEntries.length} assets (HD maps: ${[...hd.hdMapIds, ...hd.derivedMapIds].join(', ')}) -> ${manifestPath} (buildHash=${buildHash.slice(0, 12)})`);
 }
 
 main().catch((err) => {

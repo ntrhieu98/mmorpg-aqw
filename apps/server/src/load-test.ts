@@ -64,6 +64,10 @@ async function runLoadTest(): Promise<void> {
       ),
     );
     const tokens = [upg.token, ...restGuests.map((g) => g.token)];
+    // The raid map has a level requirement
+    for (const token of tokens) {
+      await game.repo.saveCharacterProgress(game.auth.verifyToken(token)!.characterId, { level: 30 });
+    }
 
     // 3. Resolve private Raid room via /api/rooms/resolve
     const resolved = await fetch(`${baseUrl}/api/rooms/resolve`, {
@@ -85,8 +89,6 @@ async function runLoadTest(): Promise<void> {
           mapId: resolved.mapId,
           instanceKey: resolved.instanceKey,
           roomNumber: resolved.roomNumber,
-          isPrivate: resolved.isPrivate,
-          maxClients: 40,
         });
         room.onError(() => {
           unexpectedErrors += 1;

@@ -1,33 +1,14 @@
 import crypto from 'node:crypto';
+import { promisify } from 'node:util';
 import { Pool } from 'pg';
 import { drizzle } from 'drizzle-orm/node-postgres';
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, notInArray, sql } from 'drizzle-orm';
+import { EconomyError } from './errors.js';
 import * as schema from './schema.js';
+import { InMemorySocial, PgSocial, type SocialRepository } from './social.js';
 
 export type StorageLocation = 'bag' | 'bank';
 export type StorageTag = 'NORMAL' | 'ARCHIVE_FREE';
-
-export class EconomyError extends Error {
-  constructor(
-    public readonly code:
-      | 'ACCOUNT_NOT_FOUND'
-      | 'CHARACTER_NOT_FOUND'
-      | 'USERNAME_TAKEN'
-      | 'INVALID_CREDENTIALS'
-      | 'ALREADY_UPGRADED'
-      | 'INSUFFICIENT_FUNDS'
-      | 'INSUFFICIENT_ITEMS'
-      | 'DUPLICATE_UNIQUE_ITEM'
-      | 'BAG_FULL'
-      | 'BANK_FULL'
-      | 'INVALID_QUANTITY'
-      | 'MAX_STACK_EXCEEDED',
-    message: string,
-  ) {
-    super(message);
-    this.name = 'EconomyError';
-  }
-}
 
 export interface ItemSpec {
   itemId: string;
@@ -72,7 +53,7 @@ export interface CharacterSnapshot {
   enhancements: Record<string, unknown>;
   classes: Record<string, { classPoints: number; unlocked: boolean }>;
   inventory: InventoryEntry[];
-  quests: Record<string, { status: 'active' | 'completed'; progress: Record<string, number>; completedCount: number }>;
+  quests: Record<string, { status: 'active' | 'completed'; progress: Record<string, number>; completedCount: number; lastCompletedAt?: number }>;
   reputations: Record<string, number>;
 }
 
@@ -81,6 +62,20 @@ export interface DropClaimInput {
   dropId: string;
   spec: ItemSpec;
   qty: number;
+}
+
+export type CharacterProgressPatch = Partial<Pick<CharacterSnapshot, 'level' | 'xp' | 'activeClassId' | 'currentMapId' | 'currentCellId' | 'appearance' | 'equipped' | 'enhancements' | 'classes' | 'quests' | 'reputations'>>;
+
+export interface QuestCompletionInput {
+  characterId: string;
+  questId: string;
+  /** Which completion of this quest is being paid (1 for the first); each one pays out once. */
+  completion: number;
+  gold: number;
+  gems: number;
+  /** One of each is added; items that do not fit in the bag are skipped. */
+  items: ItemSpec[];
+  progress: CharacterProgressPatch;
 }
 
 export interface MergeCraftInput {
@@ -99,6 +94,7 @@ export interface TradeSide {
 }
 
 export interface GameRepository {
+  readonly social: SocialRepository;
   createGuestAccount(characterName?: string, starterSetup?: Partial<CharacterSnapshot>): Promise<{ account: AccountRecord; character: CharacterSnapshot }>;
   upgradeGuestAccount(accountId: string, username: string, password: string, email?: string): Promise<AccountRecord>;
   authenticateAccount(username: string, password: string): Promise<{ account: AccountRecord; character: CharacterSnapshot }>;
@@ -107,32 +103,59 @@ export interface GameRepository {
   loadCharacter(characterId: string): Promise<CharacterSnapshot | null>;
   saveCharacterProgress(
     characterId: string,
-    patch: Partial<Pick<CharacterSnapshot, 'level' | 'xp' | 'activeClassId' | 'currentMapId' | 'currentCellId' | 'appearance' | 'equipped' | 'enhancements' | 'classes' | 'quests' | 'reputations'>>,
+    patch: CharacterProgressPatch,
   ): Promise<void>;
   grantCurrency(characterId: string, delta: { gold?: number; gems?: number }, reason: string, idempotencyKey?: string): Promise<{ gold: number; gems: number }>;
   spendCurrency(characterId: string, cost: { gold?: number; gems?: number }, reason: string): Promise<{ gold: number; gems: number }>;
   acceptDrop(input: DropClaimInput): Promise<{ status: 'accepted' | 'duplicate_ignored'; qtyAdded: number }>;
+  completeQuest(input: QuestCompletionInput): Promise<{ status: 'completed' | 'duplicate_ignored'; gold: number; gems: number }>;
   transferBankItem(characterId: string, itemId: string, direction: 'to_bank' | 'to_bag', qty: number): Promise<{ bagQty: number; bankQty: number }>;
+  /** Removes items from the bag and returns how many are left. */
+  consumeItem(characterId: string, itemId: string, qty: number): Promise<number>;
   mergeCraft(input: MergeCraftInput): Promise<{ gold: number; outputQty: number }>;
   tradeItems(sideA: TradeSide, sideB: TradeSide): Promise<void>;
   close?(): Promise<void>;
 }
 
-export function hashPassword(password: string): string {
+// Async so that hashing runs on the thread pool instead of freezing every room's tick
+const scrypt = promisify<string, string, number, Buffer>(crypto.scrypt);
+
+export async function hashPassword(password: string): Promise<string> {
   const salt = crypto.randomBytes(16).toString('hex');
-  const derived = crypto.scryptSync(password, salt, 32).toString('hex');
-  return `${salt}:${derived}`;
+  const derived = await scrypt(password, salt, 32);
+  return `${salt}:${derived.toString('hex')}`;
 }
 
-export function verifyPassword(password: string, storedHash: string): boolean {
+export async function verifyPassword(password: string, storedHash: string): Promise<boolean> {
   const parts = storedHash.split(':');
   if (parts.length !== 2) return false;
   const [salt, expectedHex] = parts;
   if (!salt || !expectedHex) return false;
-  const derived = crypto.scryptSync(password, salt, 32);
+  const derived = await scrypt(password, salt, 32);
   const expected = Buffer.from(expectedHex, 'hex');
   if (derived.length !== expected.length) return false;
   return crypto.timingSafeEqual(derived, expected);
+}
+
+/** Same rules for both repositories; throws before anything is written. */
+function assertValidTrade(sideA: TradeSide, sideB: TradeSide): void {
+  if (sideA.characterId === sideB.characterId) {
+    throw new EconomyError('INVALID_QUANTITY', 'Cannot trade with self');
+  }
+  for (const side of [sideA, sideB]) {
+    if (!Number.isInteger(side.gold) || side.gold < 0) {
+      throw new EconomyError('INVALID_QUANTITY', 'Trade gold must be a non-negative integer');
+    }
+    if (side.items.some((item) => !Number.isInteger(item.qty) || item.qty <= 0)) {
+      throw new EconomyError('INVALID_QUANTITY', 'Trade item qty must be a positive integer');
+    }
+  }
+}
+
+/** A reward the player already has enough of is skipped; a full bag stops the turn-in so nothing is lost. */
+function skipOwnedReward(err: unknown): void {
+  if (!(err instanceof EconomyError)) throw err;
+  if (err.code === 'BAG_FULL') throw new EconomyError('BAG_FULL', 'Your bag is full. Free a slot, then turn in the quest.');
 }
 
 function countUsedSlots(inventory: InventoryEntry[], location: StorageLocation): number {
@@ -186,6 +209,7 @@ export class InMemoryTransactionalRepository implements GameRepository {
   private readonly charByAccount = new Map<string, string>();
   private readonly claimedKeys = new Set<string>();
   public readonly ledger: Array<{ characterId: string; action: string; payload: Record<string, unknown>; idempotencyKey?: string }> = [];
+  readonly social: SocialRepository = new InMemorySocial(this.locks, this.characters, this.ledger);
 
   async createGuestAccount(
     characterName?: string,
@@ -285,9 +309,10 @@ export class InMemoryTransactionalRepository implements GameRepository {
         throw new EconomyError('USERNAME_TAKEN', `Username "${username}" is already taken`);
       }
 
+      const passwordHash = await hashPassword(password);
       account.username = normalized;
       account.email = email?.trim().toLowerCase() ?? null;
-      account.passwordHash = hashPassword(password);
+      account.passwordHash = passwordHash;
       account.isGuest = false;
       account.upgradedAt = new Date();
       this.accountsByUsername.set(normalized, accountId);
@@ -302,7 +327,7 @@ export class InMemoryTransactionalRepository implements GameRepository {
     const accountId = this.accountsByUsername.get(normalized);
     if (!accountId) throw new EconomyError('INVALID_CREDENTIALS', 'Invalid username or password');
     const account = this.accounts.get(accountId);
-    if (!account || !account.passwordHash || !verifyPassword(password, account.passwordHash)) {
+    if (!account || !account.passwordHash || !(await verifyPassword(password, account.passwordHash))) {
       throw new EconomyError('INVALID_CREDENTIALS', 'Invalid username or password');
     }
     const charId = this.charByAccount.get(accountId);
@@ -332,23 +357,27 @@ export class InMemoryTransactionalRepository implements GameRepository {
 
   async saveCharacterProgress(
     characterId: string,
-    patch: Partial<Pick<CharacterSnapshot, 'level' | 'xp' | 'activeClassId' | 'currentMapId' | 'currentCellId' | 'appearance' | 'equipped' | 'enhancements' | 'classes' | 'quests' | 'reputations'>>,
+    patch: CharacterProgressPatch,
   ): Promise<void> {
     await this.locks.withLocks([`char:${characterId}`], async () => {
       const c = this.characters.get(characterId);
       if (!c) throw new EconomyError('CHARACTER_NOT_FOUND', 'Character not found');
-      if (patch.level !== undefined) c.level = patch.level;
-      if (patch.xp !== undefined) c.xp = patch.xp;
-      if (patch.activeClassId !== undefined) c.activeClassId = patch.activeClassId;
-      if (patch.currentMapId !== undefined) c.currentMapId = patch.currentMapId;
-      if (patch.currentCellId !== undefined) c.currentCellId = patch.currentCellId;
-      if (patch.appearance !== undefined) c.appearance = structuredClone(patch.appearance);
-      if (patch.equipped !== undefined) c.equipped = structuredClone(patch.equipped);
-      if (patch.enhancements !== undefined) c.enhancements = structuredClone(patch.enhancements);
-      if (patch.classes !== undefined) c.classes = structuredClone(patch.classes);
-      if (patch.quests !== undefined) c.quests = structuredClone(patch.quests);
-      if (patch.reputations !== undefined) c.reputations = structuredClone(patch.reputations);
+      this.applyProgressUnlocked(c, patch);
     });
+  }
+
+  private applyProgressUnlocked(c: CharacterSnapshot, patch: CharacterProgressPatch): void {
+    if (patch.level !== undefined) c.level = patch.level;
+    if (patch.xp !== undefined) c.xp = patch.xp;
+    if (patch.activeClassId !== undefined) c.activeClassId = patch.activeClassId;
+    if (patch.currentMapId !== undefined) c.currentMapId = patch.currentMapId;
+    if (patch.currentCellId !== undefined) c.currentCellId = patch.currentCellId;
+    if (patch.appearance !== undefined) c.appearance = structuredClone(patch.appearance);
+    if (patch.equipped !== undefined) c.equipped = structuredClone(patch.equipped);
+    if (patch.enhancements !== undefined) c.enhancements = structuredClone(patch.enhancements);
+    if (patch.classes !== undefined) c.classes = structuredClone(patch.classes);
+    if (patch.quests !== undefined) c.quests = structuredClone(patch.quests);
+    if (patch.reputations !== undefined) c.reputations = structuredClone(patch.reputations);
   }
 
   async grantCurrency(
@@ -434,6 +463,24 @@ export class InMemoryTransactionalRepository implements GameRepository {
     return added;
   }
 
+  private takeFromBagUnlocked(c: CharacterSnapshot, itemId: string, qty: number): number {
+    const entry = c.inventory.find((i) => i.itemId === itemId && i.location === 'bag');
+    if (!entry || entry.qty < qty) throw new EconomyError('INSUFFICIENT_ITEMS', `Not enough ${itemId}`);
+    entry.qty -= qty;
+    c.inventory = c.inventory.filter((i) => i.qty > 0);
+    return entry.qty;
+  }
+
+  async consumeItem(characterId: string, itemId: string, qty: number): Promise<number> {
+    if (!Number.isInteger(qty) || qty <= 0) throw new EconomyError('INVALID_QUANTITY', 'Qty must be a positive integer');
+    return this.locks.withLocks([`char:${characterId}`], async () => {
+      await Promise.resolve();
+      const c = this.characters.get(characterId);
+      if (!c) throw new EconomyError('CHARACTER_NOT_FOUND', 'Character not found');
+      return this.takeFromBagUnlocked(c, itemId, qty);
+    });
+  }
+
   async acceptDrop(input: DropClaimInput): Promise<{ status: 'accepted' | 'duplicate_ignored'; qtyAdded: number }> {
     const key = `drop:${input.characterId}:${input.dropId}`;
     return this.locks.withLocks([`char:${input.characterId}`], async () => {
@@ -453,6 +500,41 @@ export class InMemoryTransactionalRepository implements GameRepository {
         idempotencyKey: key,
       });
       return { status: 'accepted', qtyAdded: added };
+    });
+  }
+
+  async completeQuest(input: QuestCompletionInput): Promise<{ status: 'completed' | 'duplicate_ignored'; gold: number; gems: number }> {
+    const key = `quest:${input.characterId}:${input.questId}:${input.completion}`;
+    return this.locks.withLocks([`char:${input.characterId}`], async () => {
+      await Promise.resolve();
+      const c = this.characters.get(input.characterId);
+      if (!c) throw new EconomyError('CHARACTER_NOT_FOUND', 'Character not found');
+      if (this.claimedKeys.has(key)) return { status: 'duplicate_ignored', gold: c.gold, gems: c.gems };
+
+      const inventoryBefore = structuredClone(c.inventory);
+      try {
+        for (const spec of input.items) {
+          try {
+            this.addItemUnlocked(c, spec, 1, 'bag');
+          } catch (err) {
+            skipOwnedReward(err);
+          }
+        }
+      } catch (err) {
+        c.inventory = inventoryBefore;
+        throw err;
+      }
+      this.claimedKeys.add(key);
+      c.gold += input.gold;
+      c.gems += input.gems;
+      this.applyProgressUnlocked(c, input.progress);
+      this.ledger.push({
+        characterId: input.characterId,
+        action: `quest:${input.questId}`,
+        payload: { gold: input.gold, gems: input.gems, itemIds: input.items.map((i) => i.itemId) },
+        idempotencyKey: key,
+      });
+      return { status: 'completed', gold: c.gold, gems: c.gems };
     });
   }
 
@@ -554,12 +636,7 @@ export class InMemoryTransactionalRepository implements GameRepository {
   }
 
   async tradeItems(sideA: TradeSide, sideB: TradeSide): Promise<void> {
-    if (sideA.characterId === sideB.characterId) {
-      throw new EconomyError('INVALID_QUANTITY', 'Cannot trade with self');
-    }
-    if (sideA.gold < 0 || sideB.gold < 0) {
-      throw new EconomyError('INVALID_QUANTITY', 'Trade gold cannot be negative');
-    }
+    assertValidTrade(sideA, sideB);
 
     // Deterministic sorted lock order prevents deadlocks even when A->B and B->A execute concurrently
     await this.locks.withLocks([`char:${sideA.characterId}`, `char:${sideB.characterId}`], async () => {
@@ -574,26 +651,24 @@ export class InMemoryTransactionalRepository implements GameRepository {
       const applyOutbound = (from: CharacterSnapshot, side: TradeSide) => {
         if (from.gold < side.gold) throw new EconomyError('INSUFFICIENT_FUNDS', 'Insufficient gold for trade');
         from.gold -= side.gold;
+        for (const item of side.items) this.takeFromBagUnlocked(from, item.spec.itemId, item.qty);
+      };
+      const applyInbound = (to: CharacterSnapshot, side: TradeSide) => {
+        to.gold += side.gold;
         for (const item of side.items) {
-          if (item.qty <= 0) throw new EconomyError('INVALID_QUANTITY', 'Trade item qty must be positive');
-          const entry = from.inventory.find((i) => i.itemId === item.spec.itemId && i.location === 'bag');
-          if (!entry || entry.qty < item.qty) {
-            throw new EconomyError('INSUFFICIENT_ITEMS', `Insufficient ${item.spec.itemId} for trade`);
+          if (this.addItemUnlocked(to, item.spec, item.qty, 'bag') < item.qty) {
+            throw new EconomyError('MAX_STACK_EXCEEDED', `Stack full for ${item.spec.itemId}`);
           }
-          entry.qty -= item.qty;
         }
-        from.inventory = from.inventory.filter((i) => i.qty > 0);
       };
 
       // Step 1: Deduct outbound from both drafts
       applyOutbound(draftA, sideA);
       applyOutbound(draftB, sideB);
 
-      // Step 2: Credit inbound to both drafts (throws if unique conflict or bag full -> nothing committed)
-      draftA.gold += sideB.gold;
-      draftB.gold += sideA.gold;
-      for (const item of sideB.items) this.addItemUnlocked(draftA, item.spec, item.qty, 'bag');
-      for (const item of sideA.items) this.addItemUnlocked(draftB, item.spec, item.qty, 'bag');
+      // Step 2: Credit inbound to both drafts (throws if unique conflict, bag or stack full -> nothing committed)
+      applyInbound(draftA, sideB);
+      applyInbound(draftB, sideA);
 
       // Step 3: Commit atomically
       this.characters.set(sideA.characterId, draftA);
@@ -607,20 +682,39 @@ export class InMemoryTransactionalRepository implements GameRepository {
   }
 }
 
+/** Turns a unique-index violation into an error the player can act on; anything else passes through. */
+export function toTakenError(err: unknown): unknown {
+  const cause = (err as { cause?: { code?: string; constraint?: string } } | null)?.cause;
+  if (cause?.code !== '23505') return err;
+  if (cause.constraint?.includes('username')) return new EconomyError('USERNAME_TAKEN', 'Username is already taken');
+  if (cause.constraint?.includes('email')) return new EconomyError('EMAIL_TAKEN', 'Email is already in use');
+  if (cause.constraint?.includes('characters_name')) return new EconomyError('NAME_TAKEN', 'Character name is already taken');
+  if (cause.constraint?.includes('guilds_name')) return new EconomyError('GUILD_NAME_TAKEN', 'That guild name is taken');
+  if (cause.constraint?.includes('guilds_tag')) return new EconomyError('GUILD_TAG_TAKEN', 'That guild tag is taken');
+  if (cause.constraint?.includes('guild_members')) return new EconomyError('ALREADY_IN_GUILD', 'Already in a guild');
+  return err;
+}
+
+type PgTransaction = Parameters<Parameters<ReturnType<typeof drizzle<typeof schema>>['transaction']>[0]>[0];
+
 /**
  * Production PostgreSQL repository powered by Drizzle ORM + row-level `FOR UPDATE` locks.
  */
 export class DrizzlePgRepository implements GameRepository {
   private readonly pool: Pool;
   private readonly db: ReturnType<typeof drizzle<typeof schema>>;
+  readonly social: SocialRepository;
 
   constructor(connectionString: string) {
     this.pool = new Pool({ connectionString });
     this.db = drizzle(this.pool, { schema });
+    this.social = new PgSocial(this.db);
   }
 
   async ensureSchema(): Promise<void> {
     await this.pool.query(`
+      -- One transaction for the whole script: two processes creating the same table at once would collide
+      SELECT pg_advisory_xact_lock(727401);
       CREATE TABLE IF NOT EXISTS accounts (
         id uuid PRIMARY KEY,
         username varchar(32) UNIQUE,
@@ -673,8 +767,10 @@ export class DrizzlePgRepository implements GameRepository {
         status varchar(16) NOT NULL DEFAULT 'active',
         progress_json jsonb NOT NULL DEFAULT '{}'::jsonb,
         completed_count integer NOT NULL DEFAULT 0,
+        last_completed_at bigint,
         PRIMARY KEY (character_id, quest_id)
       );
+      ALTER TABLE character_quests ADD COLUMN IF NOT EXISTS last_completed_at bigint;
       CREATE TABLE IF NOT EXISTS character_reputations (
         character_id uuid NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
         faction_id varchar(32) NOT NULL,
@@ -685,10 +781,74 @@ export class DrizzlePgRepository implements GameRepository {
         id uuid PRIMARY KEY,
         idempotency_key varchar(96) UNIQUE,
         character_id uuid NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
-        action varchar(32) NOT NULL,
+        action text NOT NULL,
         payload_json jsonb NOT NULL DEFAULT '{}'::jsonb,
         created_at timestamptz NOT NULL DEFAULT now()
       );
+      -- Databases created before this column was widened reject purchases of items with long ids
+      ALTER TABLE economy_ledger ALTER COLUMN action TYPE text;
+      CREATE TABLE IF NOT EXISTS guilds (
+        id uuid PRIMARY KEY,
+        name varchar(32) NOT NULL,
+        tag varchar(6) NOT NULL,
+        leader_id uuid NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+        created_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE TABLE IF NOT EXISTS guild_members (
+        guild_id uuid NOT NULL REFERENCES guilds(id) ON DELETE CASCADE,
+        character_id uuid NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+        role varchar(16) NOT NULL DEFAULT 'member',
+        joined_at timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY (guild_id, character_id)
+      );
+      CREATE TABLE IF NOT EXISTS guild_invites (
+        guild_id uuid NOT NULL REFERENCES guilds(id) ON DELETE CASCADE,
+        character_id uuid NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+        invited_by uuid NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY (guild_id, character_id)
+      );
+      CREATE TABLE IF NOT EXISTS friendships (
+        character_id uuid NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+        friend_id uuid NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY (character_id, friend_id)
+      );
+      CREATE TABLE IF NOT EXISTS friend_requests (
+        from_id uuid NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+        to_id uuid NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY (from_id, to_id)
+      );
+      CREATE TABLE IF NOT EXISTS blocks (
+        blocker_id uuid NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+        blocked_id uuid NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY (blocker_id, blocked_id)
+      );
+      CREATE TABLE IF NOT EXISTS player_reports (
+        id uuid PRIMARY KEY,
+        reporter_id uuid NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+        reported_id uuid NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+        reported_name varchar(24) NOT NULL,
+        reason varchar(32) NOT NULL,
+        note text NOT NULL DEFAULT '',
+        evidence jsonb NOT NULL DEFAULT '[]',
+        created_at timestamptz NOT NULL DEFAULT now()
+      );
+      -- Indexes rather than column constraints, so that tables which already exist get them too
+      CREATE UNIQUE INDEX IF NOT EXISTS guilds_name_lower_uq ON guilds (lower(name));
+      CREATE UNIQUE INDEX IF NOT EXISTS guilds_tag_upper_uq ON guilds (upper(tag));
+      CREATE UNIQUE INDEX IF NOT EXISTS guild_members_character_uq ON guild_members (character_id);
+      CREATE INDEX IF NOT EXISTS characters_name_lower_idx ON characters (lower(name));
+      CREATE INDEX IF NOT EXISTS guilds_leader_idx ON guilds (leader_id);
+      CREATE INDEX IF NOT EXISTS guild_invites_character_idx ON guild_invites (character_id);
+      CREATE INDEX IF NOT EXISTS friendships_friend_idx ON friendships (friend_id);
+      CREATE INDEX IF NOT EXISTS friend_requests_to_idx ON friend_requests (to_id);
+      CREATE INDEX IF NOT EXISTS blocks_blocked_idx ON blocks (blocked_id);
+      CREATE INDEX IF NOT EXISTS player_reports_created_idx ON player_reports (created_at);
+      CREATE INDEX IF NOT EXISTS player_reports_reporter_idx ON player_reports (reporter_id, created_at);
+      CREATE INDEX IF NOT EXISTS player_reports_reported_idx ON player_reports (reported_id);
     `);
   }
 
@@ -751,12 +911,16 @@ export class DrizzlePgRepository implements GameRepository {
           points,
         });
       }
+    }).catch((err: unknown) => {
+      throw toTakenError(err);
     });
     return seed;
   }
 
   async upgradeGuestAccount(accountId: string, username: string, password: string, email?: string): Promise<AccountRecord> {
     const normalized = username.trim().toLowerCase();
+    // Hashed first so that the slow part does not hold a connection and a row lock
+    const passwordHash = await hashPassword(password);
     return this.db.transaction(async (tx) => {
       const [acc] = await tx.select().from(schema.accounts).where(eq(schema.accounts.id, accountId)).for('update');
       if (!acc) throw new EconomyError('ACCOUNT_NOT_FOUND', 'Account not found');
@@ -771,20 +935,22 @@ export class DrizzlePgRepository implements GameRepository {
         .set({
           username: normalized,
           email: email?.trim().toLowerCase() ?? null,
-          passwordHash: hashPassword(password),
+          passwordHash,
           isGuest: false,
           upgradedAt: now,
         })
         .where(eq(schema.accounts.id, accountId));
 
       return { id: acc.id, username: normalized, email: email?.trim().toLowerCase() ?? null, isGuest: false, createdAt: acc.createdAt, upgradedAt: now };
+    }).catch((err: unknown) => {
+      throw toTakenError(err);
     });
   }
 
   async authenticateAccount(username: string, password: string): Promise<{ account: AccountRecord; character: CharacterSnapshot }> {
     const normalized = username.trim().toLowerCase();
     const [acc] = await this.db.select().from(schema.accounts).where(eq(schema.accounts.username, normalized));
-    if (!acc || !acc.passwordHash || !verifyPassword(password, acc.passwordHash)) {
+    if (!acc || !acc.passwordHash || !(await verifyPassword(password, acc.passwordHash))) {
       throw new EconomyError('INVALID_CREDENTIALS', 'Invalid username or password');
     }
     const char = await this.loadCharacterByAccountId(acc.id);
@@ -820,7 +986,14 @@ export class DrizzlePgRepository implements GameRepository {
     const classes: CharacterSnapshot['classes'] = {};
     for (const c of clsRows) classes[c.classId] = { classPoints: c.classPoints, unlocked: c.unlocked };
     const quests: CharacterSnapshot['quests'] = {};
-    for (const q of qRows) quests[q.questId] = { status: q.status as 'active' | 'completed', progress: q.progressJson, completedCount: q.completedCount };
+    for (const q of qRows) {
+      quests[q.questId] = {
+        status: q.status as 'active' | 'completed',
+        progress: q.progressJson,
+        completedCount: q.completedCount,
+        ...(q.lastCompletedAt !== null && { lastCompletedAt: q.lastCompletedAt }),
+      };
+    }
     const reputations: Record<string, number> = {};
     for (const r of repRows) reputations[r.factionId] = r.points;
 
@@ -856,54 +1029,61 @@ export class DrizzlePgRepository implements GameRepository {
 
   async saveCharacterProgress(
     characterId: string,
-    patch: Partial<Pick<CharacterSnapshot, 'level' | 'xp' | 'activeClassId' | 'currentMapId' | 'currentCellId' | 'appearance' | 'equipped' | 'enhancements' | 'classes' | 'quests' | 'reputations'>>,
+    patch: CharacterProgressPatch,
   ): Promise<void> {
-    await this.db.transaction(async (tx) => {
-      const updates: Record<string, unknown> = { updatedAt: new Date() };
-      if (patch.level !== undefined) updates.level = patch.level;
-      if (patch.xp !== undefined) updates.xp = patch.xp;
-      if (patch.activeClassId !== undefined) updates.activeClassId = patch.activeClassId;
-      if (patch.currentMapId !== undefined) updates.currentMapId = patch.currentMapId;
-      if (patch.currentCellId !== undefined) updates.currentCellId = patch.currentCellId;
-      if (patch.appearance !== undefined) updates.appearanceJson = patch.appearance;
-      if (patch.equipped !== undefined) updates.equippedJson = patch.equipped;
-      if (patch.enhancements !== undefined) updates.enhancementsJson = patch.enhancements;
-      await tx.update(schema.characters).set(updates).where(eq(schema.characters.id, characterId));
+    await this.db.transaction((tx) => this.writeProgress(tx, characterId, patch));
+  }
 
-      if (patch.classes) {
-        for (const [classId, data] of Object.entries(patch.classes)) {
-          await tx
-            .insert(schema.characterClasses)
-            .values({ characterId, classId, classPoints: data.classPoints, unlocked: data.unlocked })
-            .onConflictDoUpdate({
-              target: [schema.characterClasses.characterId, schema.characterClasses.classId],
-              set: { classPoints: data.classPoints, unlocked: data.unlocked },
-            });
-        }
+  private async writeProgress(tx: PgTransaction, characterId: string, patch: CharacterProgressPatch): Promise<void> {
+    const updates: Record<string, unknown> = { updatedAt: new Date() };
+    if (patch.level !== undefined) updates.level = patch.level;
+    if (patch.xp !== undefined) updates.xp = patch.xp;
+    if (patch.activeClassId !== undefined) updates.activeClassId = patch.activeClassId;
+    if (patch.currentMapId !== undefined) updates.currentMapId = patch.currentMapId;
+    if (patch.currentCellId !== undefined) updates.currentCellId = patch.currentCellId;
+    if (patch.appearance !== undefined) updates.appearanceJson = patch.appearance;
+    if (patch.equipped !== undefined) updates.equippedJson = patch.equipped;
+    if (patch.enhancements !== undefined) updates.enhancementsJson = patch.enhancements;
+    await tx.update(schema.characters).set(updates).where(eq(schema.characters.id, characterId));
+
+    if (patch.classes) {
+      for (const [classId, data] of Object.entries(patch.classes)) {
+        await tx
+          .insert(schema.characterClasses)
+          .values({ characterId, classId, classPoints: data.classPoints, unlocked: data.unlocked })
+          .onConflictDoUpdate({
+            target: [schema.characterClasses.characterId, schema.characterClasses.classId],
+            set: { classPoints: data.classPoints, unlocked: data.unlocked },
+          });
       }
-      if (patch.quests) {
-        for (const [questId, q] of Object.entries(patch.quests)) {
-          await tx
-            .insert(schema.characterQuests)
-            .values({ characterId, questId, status: q.status, progressJson: q.progress, completedCount: q.completedCount })
-            .onConflictDoUpdate({
-              target: [schema.characterQuests.characterId, schema.characterQuests.questId],
-              set: { status: q.status, progressJson: q.progress, completedCount: q.completedCount },
-            });
-        }
+    }
+    if (patch.quests) {
+      // A quest missing from the patch was abandoned
+      await tx
+        .delete(schema.characterQuests)
+        .where(and(eq(schema.characterQuests.characterId, characterId), notInArray(schema.characterQuests.questId, Object.keys(patch.quests))));
+      for (const [questId, q] of Object.entries(patch.quests)) {
+        const row = { status: q.status, progressJson: q.progress, completedCount: q.completedCount, lastCompletedAt: q.lastCompletedAt ?? null };
+        await tx
+          .insert(schema.characterQuests)
+          .values({ characterId, questId, ...row })
+          .onConflictDoUpdate({
+            target: [schema.characterQuests.characterId, schema.characterQuests.questId],
+            set: row,
+          });
       }
-      if (patch.reputations) {
-        for (const [factionId, points] of Object.entries(patch.reputations)) {
-          await tx
-            .insert(schema.characterReputations)
-            .values({ characterId, factionId, points })
-            .onConflictDoUpdate({
-              target: [schema.characterReputations.characterId, schema.characterReputations.factionId],
-              set: { points },
-            });
-        }
+    }
+    if (patch.reputations) {
+      for (const [factionId, points] of Object.entries(patch.reputations)) {
+        await tx
+          .insert(schema.characterReputations)
+          .values({ characterId, factionId, points })
+          .onConflictDoUpdate({
+            target: [schema.characterReputations.characterId, schema.characterReputations.factionId],
+            set: { points },
+          });
       }
-    });
+    }
   }
 
   async grantCurrency(characterId: string, delta: { gold?: number; gems?: number }, reason: string, idempotencyKey?: string): Promise<{ gold: number; gems: number }> {
@@ -948,6 +1128,59 @@ export class DrizzlePgRepository implements GameRepository {
     });
   }
 
+  /** Throws an EconomyError before writing anything when the item does not fit. */
+  private async addToBag(tx: PgTransaction, char: typeof schema.characters.$inferSelect, spec: ItemSpec, qty: number): Promise<number> {
+    const items = await tx.select().from(schema.inventoryItems).where(eq(schema.inventoryItems.characterId, char.id)).for('update');
+    if (spec.unique && items.some((i) => i.itemId === spec.itemId && i.qty > 0)) {
+      throw new EconomyError('DUPLICATE_UNIQUE_ITEM', 'Unique item already owned');
+    }
+    const existing = items.find((i) => i.itemId === spec.itemId && i.location === 'bag');
+    if (existing) {
+      const added = Math.min(qty, spec.maxStack - existing.qty);
+      if (added <= 0) throw new EconomyError('MAX_STACK_EXCEEDED', 'Stack full');
+      await tx.update(schema.inventoryItems).set({ qty: existing.qty + added, updatedAt: new Date() }).where(eq(schema.inventoryItems.id, existing.id));
+      return added;
+    }
+    const bagCount = items.filter((i) => i.location === 'bag' && i.qty > 0).length;
+    if (bagCount >= char.bagCapacity) throw new EconomyError('BAG_FULL', 'Bag full');
+    const added = Math.min(qty, spec.maxStack);
+    await tx.insert(schema.inventoryItems).values({
+      id: crypto.randomUUID(),
+      characterId: char.id,
+      itemId: spec.itemId,
+      location: 'bag',
+      storageTag: spec.storageTag,
+      qty: added,
+      uniqueItem: spec.unique,
+      maxStack: spec.maxStack,
+    });
+    return added;
+  }
+
+  /** Reads the row again on every call, so an item listed twice is counted twice. */
+  private async takeFromBag(tx: PgTransaction, characterId: string, itemId: string, qty: number): Promise<number> {
+    const [row] = await tx
+      .select()
+      .from(schema.inventoryItems)
+      .where(and(eq(schema.inventoryItems.characterId, characterId), eq(schema.inventoryItems.itemId, itemId), eq(schema.inventoryItems.location, 'bag')))
+      .for('update');
+    if (!row || row.qty < qty) throw new EconomyError('INSUFFICIENT_ITEMS', `Not enough ${itemId}`);
+    const left = row.qty - qty;
+    if (left === 0) await tx.delete(schema.inventoryItems).where(eq(schema.inventoryItems.id, row.id));
+    else await tx.update(schema.inventoryItems).set({ qty: left, updatedAt: new Date() }).where(eq(schema.inventoryItems.id, row.id));
+    return left;
+  }
+
+  async consumeItem(characterId: string, itemId: string, qty: number): Promise<number> {
+    if (!Number.isInteger(qty) || qty <= 0) throw new EconomyError('INVALID_QUANTITY', 'Qty must be a positive integer');
+    return this.db.transaction(async (tx) => {
+      // Every inventory change locks the character row first
+      const [char] = await tx.select().from(schema.characters).where(eq(schema.characters.id, characterId)).for('update');
+      if (!char) throw new EconomyError('CHARACTER_NOT_FOUND', 'Character not found');
+      return this.takeFromBag(tx, characterId, itemId, qty);
+    });
+  }
+
   async acceptDrop(input: DropClaimInput): Promise<{ status: 'accepted' | 'duplicate_ignored'; qtyAdded: number }> {
     const key = `drop:${input.characterId}:${input.dropId}`;
     return this.db.transaction(async (tx) => {
@@ -961,31 +1194,40 @@ export class DrizzlePgRepository implements GameRepository {
         .returning({ id: schema.economyLedger.id });
       if (ledgerRes.length === 0) return { status: 'duplicate_ignored', qtyAdded: 0 };
 
-      const items = await tx.select().from(schema.inventoryItems).where(eq(schema.inventoryItems.characterId, input.characterId)).for('update');
-      if (input.spec.unique && items.some((i) => i.itemId === input.spec.itemId && i.qty > 0)) {
-        throw new EconomyError('DUPLICATE_UNIQUE_ITEM', 'Unique item already owned');
+      return { status: 'accepted', qtyAdded: await this.addToBag(tx, char, input.spec, input.qty) };
+    });
+  }
+
+  async completeQuest(input: QuestCompletionInput): Promise<{ status: 'completed' | 'duplicate_ignored'; gold: number; gems: number }> {
+    return this.db.transaction(async (tx) => {
+      const [char] = await tx.select().from(schema.characters).where(eq(schema.characters.id, input.characterId)).for('update');
+      if (!char) throw new EconomyError('CHARACTER_NOT_FOUND', 'Character not found');
+
+      const claimed = await tx
+        .insert(schema.economyLedger)
+        .values({
+          id: crypto.randomUUID(),
+          idempotencyKey: `quest:${input.characterId}:${input.questId}:${input.completion}`,
+          characterId: input.characterId,
+          action: `quest:${input.questId}`,
+          payloadJson: { gold: input.gold, gems: input.gems, itemIds: input.items.map((i) => i.itemId) },
+        })
+        .onConflictDoNothing()
+        .returning({ id: schema.economyLedger.id });
+      if (claimed.length === 0) return { status: 'duplicate_ignored', gold: char.gold, gems: char.gems };
+
+      const gold = char.gold + input.gold;
+      const gems = char.gems + input.gems;
+      await tx.update(schema.characters).set({ gold, gems }).where(eq(schema.characters.id, input.characterId));
+      for (const spec of input.items) {
+        try {
+          await this.addToBag(tx, char, spec, 1);
+        } catch (err) {
+          skipOwnedReward(err);
+        }
       }
-      const existing = items.find((i) => i.itemId === input.spec.itemId && i.location === 'bag');
-      if (existing) {
-        const added = Math.min(input.qty, input.spec.maxStack - existing.qty);
-        if (added <= 0) throw new EconomyError('MAX_STACK_EXCEEDED', 'Stack full');
-        await tx.update(schema.inventoryItems).set({ qty: existing.qty + added, updatedAt: new Date() }).where(eq(schema.inventoryItems.id, existing.id));
-        return { status: 'accepted', qtyAdded: added };
-      }
-      const bagCount = items.filter((i) => i.location === 'bag' && i.qty > 0).length;
-      if (bagCount >= char.bagCapacity) throw new EconomyError('BAG_FULL', 'Bag full');
-      const added = Math.min(input.qty, input.spec.maxStack);
-      await tx.insert(schema.inventoryItems).values({
-        id: crypto.randomUUID(),
-        characterId: input.characterId,
-        itemId: input.spec.itemId,
-        location: 'bag',
-        storageTag: input.spec.storageTag,
-        qty: added,
-        uniqueItem: input.spec.unique,
-        maxStack: input.spec.maxStack,
-      });
-      return { status: 'accepted', qtyAdded: added };
+      await this.writeProgress(tx, input.characterId, input.progress);
+      return { status: 'completed', gold, gems };
     });
   }
 
@@ -1046,41 +1288,16 @@ export class DrizzlePgRepository implements GameRepository {
       if (!char) throw new EconomyError('CHARACTER_NOT_FOUND', 'Character not found');
       if (char.gold < input.goldCost) throw new EconomyError('INSUFFICIENT_FUNDS', 'Not enough gold');
 
-      const items = await tx.select().from(schema.inventoryItems).where(eq(schema.inventoryItems.characterId, input.characterId)).for('update');
-      if (input.output.unique && items.some((i) => i.itemId === input.output.itemId)) {
-        throw new EconomyError('DUPLICATE_UNIQUE_ITEM', 'Already own output item');
-      }
-      for (const req of input.ingredients) {
-        const slot = items.find((i) => i.itemId === req.itemId && i.location === 'bag');
-        if (!slot || slot.qty < req.qty) throw new EconomyError('INSUFFICIENT_ITEMS', `Missing ${req.itemId}`);
-      }
-      for (const req of input.ingredients) {
-        const slot = items.find((i) => i.itemId === req.itemId && i.location === 'bag')!;
-        if (slot.qty === req.qty) await tx.delete(schema.inventoryItems).where(eq(schema.inventoryItems.id, slot.id));
-        else await tx.update(schema.inventoryItems).set({ qty: slot.qty - req.qty }).where(eq(schema.inventoryItems.id, slot.id));
-      }
+      for (const req of input.ingredients) await this.takeFromBag(tx, input.characterId, req.itemId, req.qty);
       const nextGold = char.gold - input.goldCost;
       await tx.update(schema.characters).set({ gold: nextGold, updatedAt: new Date() }).where(eq(schema.characters.id, input.characterId));
-      const existingOut = items.find((i) => i.itemId === input.output.itemId && i.location === 'bag');
-      if (existingOut) {
-        await tx.update(schema.inventoryItems).set({ qty: existingOut.qty + outQty }).where(eq(schema.inventoryItems.id, existingOut.id));
-      } else {
-        await tx.insert(schema.inventoryItems).values({
-          id: crypto.randomUUID(),
-          characterId: input.characterId,
-          itemId: input.output.itemId,
-          location: 'bag',
-          storageTag: input.output.storageTag,
-          qty: outQty,
-          uniqueItem: input.output.unique,
-          maxStack: input.output.maxStack,
-        });
-      }
-      return { gold: nextGold, outputQty: outQty };
+      const added = await this.addToBag(tx, char, input.output, outQty);
+      return { gold: nextGold, outputQty: added };
     });
   }
 
   async tradeItems(sideA: TradeSide, sideB: TradeSide): Promise<void> {
+    assertValidTrade(sideA, sideB);
     const orderedIds = [sideA.characterId, sideB.characterId].sort();
     await this.db.transaction(async (tx) => {
       // Lock both character rows in strictly ascending UUID order (deadlock-free)
@@ -1093,6 +1310,23 @@ export class DrizzlePgRepository implements GameRepository {
 
       await tx.update(schema.characters).set({ gold: charA.gold - sideA.gold + sideB.gold }).where(eq(schema.characters.id, charA.id));
       await tx.update(schema.characters).set({ gold: charB.gold - sideB.gold + sideA.gold }).where(eq(schema.characters.id, charB.id));
+
+      // Both sides give before either receives, so a full bag can still swap one item for another
+      for (const item of sideA.items) await this.takeFromBag(tx, charA.id, item.spec.itemId, item.qty);
+      for (const item of sideB.items) await this.takeFromBag(tx, charB.id, item.spec.itemId, item.qty);
+      for (const [receiver, items] of [[charA, sideB.items], [charB, sideA.items]] as const) {
+        for (const item of items) {
+          if ((await this.addToBag(tx, receiver, item.spec, item.qty)) < item.qty) {
+            throw new EconomyError('MAX_STACK_EXCEEDED', `Stack full for ${item.spec.itemId}`);
+          }
+        }
+      }
+      await tx.insert(schema.economyLedger).values({
+        id: crypto.randomUUID(),
+        characterId: charA.id,
+        action: 'trade',
+        payloadJson: { partner: charB.id, sentGold: sideA.gold, receivedGold: sideB.gold },
+      });
     });
   }
 

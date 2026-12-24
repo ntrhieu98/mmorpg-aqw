@@ -1,21 +1,21 @@
 // 2x HD Inked-Vector Sprite Loader & Animated Handles for Monsters, Raid Bosses, NPCs, Exit Portals & Telegraphs.
 import { Assets, Container, Graphics, Sprite, Text, TextStyle, type Texture } from 'pixi.js';
+import { MONSTERS, WORLD_MAPS } from '@aethelore/shared';
 
 const INK = 0x120f1c;
 
 const ENTITY_IDS = [
-  'verdant_slime',
-  'briar_goblin',
-  'gnarlroot_warden',
-  'sunspire_sentinel',
-  'dread_skeleton',
-  'malakor_rift_boss',
-  'npc_rowan',
-  'npc_sera',
-  'npc_orin',
-  'npc_garrick',
-  'npc_pip',
-] as const;
+  ...Object.keys(MONSTERS),
+  ...Object.values(WORLD_MAPS).flatMap((m) => Object.values(m.cells).flatMap((c) => c.npcs.map((n) => n.id))),
+];
+
+// shortcut: blightbark_stalker has no picture yet, so it borrows the Warden's with a violet shard tint; delete once its .webp exists.
+const STAND_INS: Record<string, { id: string; tint: number }> = {
+  blightbark_stalker: { id: 'gnarlroot_warden', tint: 0xb594ff },
+};
+
+// shortcut: NPCs without a painted picture are drawn in code; drop a colour once that NPC's .webp exists.
+const HOOD_COLORS: Record<string, number> = { npc_maren: 0x3f7a45, npc_tobin: 0xb0762c, npc_ysolde: 0x6b4fa8 };
 
 const entityTextures = new Map<string, Texture>();
 let preloadPromise: Promise<void> | null = null;
@@ -24,9 +24,14 @@ export async function preloadEntityTextures(): Promise<void> {
   if (!preloadPromise) {
     preloadPromise = Promise.all(
       ENTITY_IDS.map(async (id) => {
+        const url = `/assets/entities/${id}.webp`;
         try {
-          const tex = await Assets.load<Texture>(`/assets/entities/${id}.webp`);
-          entityTextures.set(id, tex);
+          // Pictures not painted yet are asked for first, so the loader never logs them as broken
+          if (id in STAND_INS || id in HOOD_COLORS) {
+            const head = await fetch(url, { method: 'HEAD' });
+            if (!head.ok || head.headers.get('content-type')?.includes('text/html')) return;
+          }
+          entityTextures.set(id, await Assets.load<Texture>(url));
         } catch {
           // Graceful fallback if an entity texture is missing
         }
@@ -45,21 +50,14 @@ export interface MonsterSpriteHandle {
   hpBarW: number;
   hitFlash: number;
   attackLunge: number;
+  /** Side the monster looks to; the art is painted looking left (-1). */
+  facing: 1 | -1;
   baseY: number;
   update: (dt: number, elapsed: number, hp: number, maxHp: number, dead: boolean, phase: number, targeted: boolean) => void;
   triggerHit: () => void;
-  triggerAttack: () => void;
+  triggerAttack: (dir?: 1 | -1) => void;
   destroy: () => void;
 }
-
-const MONSTER_HEIGHTS: Record<string, number> = {
-  verdant_slime: 108,
-  briar_goblin: 156,
-  gnarlroot_warden: 240,
-  sunspire_sentinel: 192,
-  dread_skeleton: 198,
-  malakor_rift_boss: 325,
-};
 
 export function createMonsterSprite(
   defId: string,
@@ -99,20 +97,32 @@ export function createMonsterSprite(
   const body = new Container();
   root.addChild(body);
 
-  const targetH = MONSTER_HEIGHTS[defId] ?? 170;
-  const tex = entityTextures.get(defId);
+  const targetH = MONSTERS[defId]?.spriteHeight ?? 170;
+  const standIn = entityTextures.has(defId) ? undefined : STAND_INS[defId];
+  const tex = entityTextures.get(standIn?.id ?? defId);
+  // `art` is mirrored for facing; `body` carries the motion and the hit tint.
+  const art = new Container();
+  body.addChild(art);
+  /** Additive copy of the picture: a tint can only darken, this is what makes the flash bright. */
+  let flash: Sprite | null = null;
   if (tex) {
-    const sp = new Sprite(tex);
-    sp.anchor.set(0.5, 0.96);
-    const k = targetH / Math.max(1, tex.height);
-    sp.scale.set(k);
-    body.addChild(sp);
+    const picture = (): Sprite => {
+      const sp = new Sprite(tex);
+      sp.anchor.set(0.5, 0.96);
+      sp.scale.set(targetH / Math.max(1, tex.height));
+      sp.tint = standIn?.tint ?? 0xffffff;
+      return art.addChild(sp);
+    };
+    picture();
+    flash = picture();
+    flash.blendMode = 'add';
+    flash.visible = false;
   } else {
     const fallback = new Graphics()
       .roundRect(-36, -targetH, 72, targetH, 16)
       .fill(0x4b3b63)
       .stroke({ width: 4, color: INK });
-    body.addChild(fallback);
+    art.addChild(fallback);
   }
 
   const topY = -(targetH + 14);
@@ -142,6 +152,27 @@ export function createMonsterSprite(
   lbl.position.set(0, topY - 2);
   root.addChild(lbl);
 
+  let started = false;
+  let wasDead = false;
+  /** 0 to 1 over the fall; 1 means gone. */
+  let death = 0;
+
+  const showHud = (on: boolean): void => {
+    hpBg.visible = hpFill.visible = lbl.visible = on;
+    phaseRing.visible = on && isRaidBoss;
+    if (!on) targetRing.visible = false;
+  };
+
+  const applyFlash = (dt: number): void => {
+    handle.hitFlash = Math.max(0, handle.hitFlash - dt * 5);
+    const f = handle.hitFlash;
+    body.tint = f > 0 && f <= 0.65 ? 0xff7a7a : 0xffffff;
+    if (flash) {
+      flash.visible = f > 0;
+      flash.alpha = f;
+    }
+  };
+
   const handle: MonsterSpriteHandle = {
     root,
     body,
@@ -151,16 +182,48 @@ export function createMonsterSprite(
     hpBarW,
     hitFlash: 0,
     attackLunge: 0,
+    facing: -1,
     baseY: 0,
     triggerHit() {
       handle.hitFlash = 1;
     },
-    triggerAttack() {
+    triggerAttack(dir) {
+      handle.facing = dir ?? handle.facing;
       handle.attackLunge = 1;
     },
     update(dt, elapsed, hp, maxHp, dead, phase, targeted) {
-      root.visible = !dead;
-      if (dead) return;
+      if (dead) {
+        if (!wasDead) {
+          wasDead = true;
+          // Already a corpse when first seen (joined late): no fall to replay
+          death = started ? 0 : 1;
+          root.eventMode = 'none';
+          showHud(false);
+        }
+        started = true;
+        death = Math.min(1, death + dt / 0.7);
+        root.visible = death < 1;
+        if (!root.visible) return;
+        applyFlash(dt);
+        const fall = Math.min(1, death / 0.6);
+        body.position.set(0, 0);
+        body.scale.set(1);
+        // Topples backwards, pivoting on its feet
+        body.rotation = -handle.facing * fall * fall * 1.3;
+        body.alpha = shadow.alpha = Math.min(1, (1 - death) / 0.6);
+        art.scale.x = -handle.facing;
+        return;
+      }
+      started = true;
+      if (wasDead) {
+        wasDead = false;
+        root.visible = true;
+        root.eventMode = 'static';
+        body.alpha = shadow.alpha = 1;
+        handle.hitFlash = handle.attackLunge = 0;
+        handle.facing = -1;
+        showHud(true);
+      }
 
       targetRing.visible = targeted;
       if (targeted) {
@@ -180,21 +243,13 @@ export function createMonsterSprite(
       body.scale.set(1 - breath * 0.018, 1 + breath * 0.025);
       body.y = breath * 2;
 
-      if (handle.attackLunge > 0) {
-        handle.attackLunge = Math.max(0, handle.attackLunge - dt * 4.5);
-        const lungeArc = Math.sin(handle.attackLunge * Math.PI);
-        body.x = -lungeArc * 36;
-        body.rotation = -lungeArc * 0.11;
-      } else if (handle.hitFlash > 0) {
-        handle.hitFlash = Math.max(0, handle.hitFlash - dt * 9);
-        body.tint = handle.hitFlash > 0.35 ? 0xffffff : 0xff9999;
-        body.x = Math.sin(elapsed * 65) * 6 * handle.hitFlash;
-        body.rotation = 0;
-      } else {
-        body.tint = 0xffffff;
-        body.x = 0;
-        body.rotation = 0;
-      }
+      // Lunge and flash run side by side so neither freezes the other
+      handle.attackLunge = Math.max(0, handle.attackLunge - dt * 4.5);
+      const lungeArc = Math.sin(handle.attackLunge * Math.PI);
+      applyFlash(dt);
+      art.scale.x = -handle.facing;
+      body.x = handle.facing * lungeArc * 36 + Math.sin(elapsed * 65) * 6 * handle.hitFlash;
+      body.rotation = handle.facing * lungeArc * 0.11;
 
       const ratio = Math.max(0, Math.min(1, hp / Math.max(1, maxHp)));
       hpFill.clear();
@@ -208,6 +263,23 @@ export function createMonsterSprite(
   };
 
   return handle;
+}
+
+/** Cloaked figure, drawn 200 units tall with the feet at y = 0. */
+function drawHoodedFigure(color: number, height: number): Graphics {
+  const ink = { width: 5, color: INK, join: 'round' as const };
+  const g = new Graphics()
+    .roundRect(-26, -16, 20, 18, 6).roundRect(6, -16, 20, 18, 6).fill(0x3a2a20).stroke(ink)
+    .poly([-30, -134, 30, -134, 52, -10, 18, -18, 0, -8, -18, -18, -52, -10]).fill(color).stroke(ink)
+    .poly([-12, -126, 12, -126, 18, -20, 0, -12, -18, -20]).fill({ color: INK, alpha: 0.35 })
+    .roundRect(-24, -84, 48, 10, 3).fill(0x8a6a3a).stroke(ink)
+    .circle(0, -79, 7).fill(0xf0c55a).stroke(ink)
+    .moveTo(0, -198).quadraticCurveTo(40, -184, 40, -130).quadraticCurveTo(0, -112, -40, -130).quadraticCurveTo(-40, -184, 0, -198).fill(color).stroke(ink)
+    .ellipse(0, -150, 22, 26).fill(0x171020)
+    .ellipse(0, -140, 15, 13).fill(0xd9a878)
+    .circle(-7, -148, 2.6).circle(7, -148, 2.6).fill(0xfff3c4);
+  g.scale.set(height / 200);
+  return g;
 }
 
 export function createNpcSprite(
@@ -248,8 +320,7 @@ export function createNpcSprite(
     sp.scale.set(targetH / Math.max(1, tex.height));
     root.addChild(sp);
   } else {
-    const g = new Graphics().roundRect(-24, -140, 48, 140, 12).fill(0x52527a).stroke({ width: 4, color: INK });
-    root.addChild(g);
+    root.addChild(drawHoodedFigure(HOOD_COLORS[npcId] ?? 0x52527a, targetH));
   }
 
   const badge = new Text({

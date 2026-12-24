@@ -359,13 +359,16 @@ function rgbToHsv(r: number, g: number, b: number): [number, number, number] {
 
 export type HeroMaskTheme = 'vanguard' | 'arcanist' | 'dreadlord';
 
+/** Theme rule of a derived set: mask colour and shading value for the pixel at byte offset `i`, null = fixed art. */
+export type HeroMaskRule = (i: number, v: number) => { rgb: [number, number, number]; v: number } | null;
+
 /**
  * Generates a 1:1 pixel-aligned discrete RGB ID recolor mask + neutral luminance-calibrated
  * shading texture for a painted HD hero cutout so GPU RecolorMaskShader works identically
  * on artist-grade raster characters while preserving #120f1c ink & gleaming silver blades!
  *   #ff0000 = Base | #00ff00 = Trim | #0000ff = Acc/Glow | #ff00ff = Skin | #000000 = Fixed Ink/Steel
  */
-export function buildHeroHsvRecolorPair(img: RgbaImage, theme: HeroMaskTheme): { diffuse: RgbaImage; mask: RgbaImage } {
+export function buildHeroHsvRecolorPair(img: RgbaImage, theme: HeroMaskTheme | HeroMaskRule): { diffuse: RgbaImage; mask: RgbaImage } {
   const { data, width, height } = img;
   const diffOut = Buffer.from(data);
   const maskOut = Buffer.alloc(data.length);
@@ -384,7 +387,17 @@ export function buildHeroHsvRecolorPair(img: RgbaImage, theme: HeroMaskTheme): {
       const lum = 0.299 * r + 0.587 * g + 0.114 * b;
 
       // Always protect deep calligraphic ink outlines!
-      if (lum < 48 || v < 0.20) {
+      const ink = lum < 48 || v < 0.20;
+      if (typeof theme === 'function') {
+        const hit = theme(i, v);
+        maskOut[i] = hit?.rgb[0] ?? 0; maskOut[i + 1] = hit?.rgb[1] ?? 0; maskOut[i + 2] = hit?.rgb[2] ?? 0; maskOut[i + 3] = a;
+        if (hit) {
+          const gVal = Math.max(54, Math.min(246, Math.round(hit.v * 218 + 20)));
+          diffOut[i] = gVal; diffOut[i + 1] = gVal; diffOut[i + 2] = Math.min(255, gVal + 6);
+        }
+        continue;
+      }
+      if (ink) {
         maskOut[i] = 0; maskOut[i + 1] = 0; maskOut[i + 2] = 0; maskOut[i + 3] = a;
         continue;
       }

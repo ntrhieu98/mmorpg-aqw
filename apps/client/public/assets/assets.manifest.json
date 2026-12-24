@@ -1,8 +1,8 @@
 {
   "schemaVersion": "1.0.0",
   "spineVersion": "4.3.16",
-  "generatedAt": "2026-12-24T00:04:53.312Z",
-  "buildHash": "f0efda595f916381691f7faa28ccc2a820288ee22eec48d9adef85fdcdadc11b",
+  "generatedAt": "2026-12-24T07:04:53.281Z",
+  "buildHash": "6aa0ca8a4025b07daafd71232ac1e02c7d06c42f86797d3c7292dfb151dd4e2f",
   "bundles": {
     "core-hero": {
       "version": "2.0.0",
@@ -185,6 +185,204 @@
           "extrudePx": 0,
           "sha256": "84d0f1cfaf2e8d2ab8272f750220584b03001127e0448e72b219d63e4816c19e",
           "bytes": 45458
+        },
+        {
+          "alias": "hd_hero_sunward_portrait",
+          "kind": "entity",
+          "src": "/assets/heroes/sunward_portrait.webp",
+          "width": 128,
+          "height": 128,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "9d5c664837914769cf9d3ec823e148a24ea587d44787f0b36acd05cde2d91956",
+          "bytes": 9508
+        },
+        {
+          "alias": "hd_hero_sunward_full",
+          "kind": "entity",
+          "src": "/assets/heroes/sunward_full.webp",
+          "width": 444,
+          "height": 520,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "7b1894746af66bf14eef5c262de6ec28e2effd861cb167f0d2e9b31822ccb719",
+          "bytes": 73312
+        },
+        {
+          "alias": "hd_hero_sunward_diffuse",
+          "kind": "entity",
+          "src": "/assets/heroes/sunward_diffuse.png",
+          "width": 444,
+          "height": 520,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "864fc8a54226b85ab8ce6b827ba785703036ef258f8361cbf09a143e6e907e0a",
+          "bytes": 196680
+        },
+        {
+          "alias": "hd_hero_sunward_mask",
+          "kind": "entity",
+          "src": "/assets/heroes/sunward_mask.png",
+          "width": 444,
+          "height": 520,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "8091a4a0b8daa1a3191e9d44c1e1b46285605801412f8bb96cbf1913bf17f8a6",
+          "bytes": 35102
+        },
+        {
+          "alias": "hd_hero_gravebound_portrait",
+          "kind": "entity",
+          "src": "/assets/heroes/gravebound_portrait.webp",
+          "width": 128,
+          "height": 128,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "5270b67cd1daf1da69e2f6fc40d7a7793e574b3c6a73a7770a7356cbf1dddea9",
+          "bytes": 5986
+        },
+        {
+          "alias": "hd_hero_gravebound_full",
+          "kind": "entity",
+          "src": "/assets/heroes/gravebound_full.webp",
+          "width": 436,
+          "height": 520,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "4252aaf0022167a9acd2634c829b54ad7c7e6c942f376262551ea066278805b9",
+          "bytes": 61136
+        },
+        {
+          "alias": "hd_hero_gravebound_diffuse",
+          "kind": "entity",
+          "src": "/assets/heroes/gravebound_diffuse.png",
+          "width": 436,
+          "height": 520,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "439de40e3f59126804460da230b0e93fcfcf5a1190a42abdc33618e72f496232",
+          "bytes": 212648
+        },
+        {
+          "alias": "hd_hero_gravebound_mask",
+          "kind": "entity",
+          "src": "/assets/heroes/gravebound_mask.png",
+          "width": 436,
+          "height": 520,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "15b7b11022a5e2aeae2e9f18da758c46a72780a3f01d715f7964a73a62c3b4d7",
+          "bytes": 31467
+        },
+        {
+          "alias": "hd_hero_forgeheart_portrait",
+          "kind": "entity",
+          "src": "/assets/heroes/forgeheart_portrait.webp",
+          "width": 128,
+          "height": 128,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "a9658774a476caf43e7e0fade5013ebffb75daf6ab502dc6688687a91e493e3f",
+          "bytes": 6304
+        },
+        {
+          "alias": "hd_hero_forgeheart_full",
+          "kind": "entity",
+          "src": "/assets/heroes/forgeheart_full.webp",
+          "width": 333,
+          "height": 524,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "14fd37e976d5f96e1fc2ee1405969fa03de1f6eb342a331b237455f9fe38e344",
+          "bytes": 46196
+        },
+        {
+          "alias": "hd_hero_forgeheart_diffuse",
+          "kind": "entity",
+          "src": "/assets/heroes/forgeheart_diffuse.png",
+          "width": 333,
+          "height": 524,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "2a9f63ecc3c0d3f4921740ad62024892f082f76a7c1e8fa6cbd14393ccc93e27",
+          "bytes": 163972
+        },
+        {
+          "alias": "hd_hero_forgeheart_mask",
+          "kind": "entity",
+          "src": "/assets/heroes/forgeheart_mask.png",
+          "width": 333,
+          "height": 524,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "abc45cd7ce5bdbc67ec5c905f99eaf2f505ddaf298acad6a08de748b4c1ef19b",
+          "bytes": 20483
+        },
+        {
+          "alias": "hd_hero_starweaver_portrait",
+          "kind": "entity",
+          "src": "/assets/heroes/starweaver_portrait.webp",
+          "width": 128,
+          "height": 128,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "d4486fa2909d4309b5d620c3579611dcc2120de25e3db68b31f9488912273d02",
+          "bytes": 8130
+        },
+        {
+          "alias": "hd_hero_starweaver_full",
+          "kind": "entity",
+          "src": "/assets/heroes/starweaver_full.webp",
+          "width": 357,
+          "height": 530,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "f969276482d7ac03b3a1910412684f5dc4ffcbc6d6a60d74f5c0c0d7fe058dc8",
+          "bytes": 61180
+        },
+        {
+          "alias": "hd_hero_starweaver_diffuse",
+          "kind": "entity",
+          "src": "/assets/heroes/starweaver_diffuse.png",
+          "width": 357,
+          "height": 530,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "aceaa3d2aec293986f509967d3dab3252c8aa191909a772cf199b47c5df6f031",
+          "bytes": 198762
+        },
+        {
+          "alias": "hd_hero_starweaver_mask",
+          "kind": "entity",
+          "src": "/assets/heroes/starweaver_mask.png",
+          "width": 357,
+          "height": 530,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "d74c2d91dbae666d564cd4090025110b392a70c80532a5142c94b2d866b42136",
+          "bytes": 29770
+        },
+        {
+          "alias": "hd_hero_vanguard_rig_diffuse",
+          "kind": "entity",
+          "src": "/assets/heroes/vanguard_rig_diffuse.png",
+          "width": 768,
+          "height": 734,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "5b3a9de41d6949b3dc7e09ec1a6094cc0cee07f656e4c1711f3fee7321b72c78",
+          "bytes": 288037
+        },
+        {
+          "alias": "hd_hero_vanguard_rig_mask",
+          "kind": "entity",
+          "src": "/assets/heroes/vanguard_rig_mask.png",
+          "width": 768,
+          "height": 734,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "b33460795f10092b3c280cb193908f72ca06d149d5abcb6fce3cf6912a7ccf6c",
+          "bytes": 41038
         }
       ]
     },
@@ -311,6 +509,138 @@
           "extrudePx": 0,
           "sha256": "91e54ce964c16734bba1a9a332ecf6cb836837faa22bf1c14b3bb3b5b34fa459",
           "bytes": 10108
+        },
+        {
+          "alias": "entity_brine_slime",
+          "kind": "entity",
+          "src": "/assets/entities/brine_slime.webp",
+          "width": 236,
+          "height": 220,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "cc3e2d89c429539ada066bec8df258c784c4267d1f4c527c7afbec655d66b33d",
+          "bytes": 8702
+        },
+        {
+          "alias": "entity_frost_jelly",
+          "kind": "entity",
+          "src": "/assets/entities/frost_jelly.webp",
+          "width": 196,
+          "height": 220,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "4485bda0e6953bdab8c71cf233fa0529374ff77ca2f2f75cd4d0702ad8aab3a8",
+          "bytes": 7148
+        },
+        {
+          "alias": "entity_ember_ooze",
+          "kind": "entity",
+          "src": "/assets/entities/ember_ooze.webp",
+          "width": 205,
+          "height": 220,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "ae94dfa3e9e3a7217104f7c658e45250fff38826d7c8dd99da3cb8786cc07841",
+          "bytes": 10444
+        },
+        {
+          "alias": "entity_harbor_corsair",
+          "kind": "entity",
+          "src": "/assets/entities/harbor_corsair.webp",
+          "width": 300,
+          "height": 300,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "dcfaa2e7ff714fd49eb4af0e41ecdd628f985047089e3b80e97e58e091d41ebe",
+          "bytes": 19354
+        },
+        {
+          "alias": "entity_sand_raider",
+          "kind": "entity",
+          "src": "/assets/entities/sand_raider.webp",
+          "width": 300,
+          "height": 300,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "bcfbca41e976975d3620daa05808ec9a997bb4a187171353ad37afa290ac10d8",
+          "bytes": 20208
+        },
+        {
+          "alias": "entity_drowned_captain",
+          "kind": "entity",
+          "src": "/assets/entities/drowned_captain.webp",
+          "width": 282,
+          "height": 376,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "cfd30ca7f00fbbd0902b997d5fb67e33b4b3e70d00c79bdc2c1dbafa2741a1da",
+          "bytes": 29156
+        },
+        {
+          "alias": "entity_sandbound_king",
+          "kind": "entity",
+          "src": "/assets/entities/sandbound_king.webp",
+          "width": 277,
+          "height": 388,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "2c0756514af45af32f7206505b22c94b95cd79d9858d26e4a981b2db478c291a",
+          "bytes": 35920
+        },
+        {
+          "alias": "entity_rime_revenant",
+          "kind": "entity",
+          "src": "/assets/entities/rime_revenant.webp",
+          "width": 282,
+          "height": 356,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "c5d3d38df2a82c46335328b6eea23b050f3614164fb79886a4d67f634089acc0",
+          "bytes": 31626
+        },
+        {
+          "alias": "entity_tomb_guardian",
+          "kind": "entity",
+          "src": "/assets/entities/tomb_guardian.webp",
+          "width": 262,
+          "height": 340,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "dc85d06622646f86d4c26315735823d5cd4093c86c76953b64d23227dfebb3c3",
+          "bytes": 21860
+        },
+        {
+          "alias": "entity_cinder_knight",
+          "kind": "entity",
+          "src": "/assets/entities/cinder_knight.webp",
+          "width": 257,
+          "height": 340,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "384ea56558ed2549f0801e1be09dec2647f609c02cc14621abd912aa613bb7be",
+          "bytes": 23816
+        },
+        {
+          "alias": "entity_glacier_warden",
+          "kind": "entity",
+          "src": "/assets/entities/glacier_warden.webp",
+          "width": 319,
+          "height": 380,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "fa46568a5eb55e122663b11b5e34cae5e3c2bb53f609ca10320d4b3373f86725",
+          "bytes": 49542
+        },
+        {
+          "alias": "entity_pyraxis",
+          "kind": "entity",
+          "src": "/assets/entities/pyraxis.webp",
+          "width": 418,
+          "height": 484,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "026025eff4f0502c6de29bed40118975d71985ab32e4dc5aa36c9f06b4d2137c",
+          "bytes": 57160
         }
       ]
     },
@@ -611,6 +941,246 @@
           "extrudePx": 0,
           "sha256": "e6d1efe9d05d8a5c0be5659626b40863860264344ccac6a0ec62630705cecb9c",
           "bytes": 182324
+        }
+      ]
+    },
+    "map-saltwind-harbor": {
+      "version": "2.0.0",
+      "assets": [
+        {
+          "alias": "saltwind-harbor_sky",
+          "kind": "parallax",
+          "src": "/assets/maps/saltwind-harbor/l0_sky.webp",
+          "width": 2400,
+          "height": 1080,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "8c3267b7bdd51a03b4262d527360db4f08bd5faabae9aca477468298fdebf418",
+          "bytes": 371858
+        },
+        {
+          "alias": "saltwind-harbor_far",
+          "kind": "parallax",
+          "src": "/assets/maps/saltwind-harbor/l1_far.webp",
+          "width": 2400,
+          "height": 1080,
+          "premultipliedAlpha": true,
+          "extrudePx": 0,
+          "sha256": "930693cda12155b17ea5bb48b715ec63ecaaa8799a65b5b2e4b5a70c93a748d5",
+          "bytes": 4856
+        },
+        {
+          "alias": "saltwind-harbor_mid",
+          "kind": "parallax",
+          "src": "/assets/maps/saltwind-harbor/l2_mid.webp",
+          "width": 2400,
+          "height": 1080,
+          "premultipliedAlpha": true,
+          "extrudePx": 0,
+          "sha256": "930693cda12155b17ea5bb48b715ec63ecaaa8799a65b5b2e4b5a70c93a748d5",
+          "bytes": 4856
+        },
+        {
+          "alias": "saltwind-harbor_ground",
+          "kind": "parallax",
+          "src": "/assets/maps/saltwind-harbor/l3_ground.webp",
+          "width": 2400,
+          "height": 1080,
+          "premultipliedAlpha": true,
+          "extrudePx": 0,
+          "sha256": "f34ed618c792069e4d6a0c121a3d33a7ce322f4c26407f3719f4b8a0a425ed39",
+          "bytes": 50344
+        },
+        {
+          "alias": "saltwind-harbor_atmo",
+          "kind": "parallax",
+          "src": "/assets/maps/saltwind-harbor/l4_atmo.webp",
+          "width": 2400,
+          "height": 1080,
+          "premultipliedAlpha": true,
+          "extrudePx": 0,
+          "sha256": "6bccc252ae356335326956128e78b9ee9dd0359eb167e14c47fc67f4bffce619",
+          "bytes": 32462
+        }
+      ]
+    },
+    "map-sunscar-dunes": {
+      "version": "2.0.0",
+      "assets": [
+        {
+          "alias": "sunscar-dunes_sky",
+          "kind": "parallax",
+          "src": "/assets/maps/sunscar-dunes/l0_sky.webp",
+          "width": 2400,
+          "height": 1080,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "46eec21a8944788d3eb4adacb0cdcc5265b377b5a8780987f55669f2277799d1",
+          "bytes": 589790
+        },
+        {
+          "alias": "sunscar-dunes_far",
+          "kind": "parallax",
+          "src": "/assets/maps/sunscar-dunes/l1_far.webp",
+          "width": 2400,
+          "height": 1080,
+          "premultipliedAlpha": true,
+          "extrudePx": 0,
+          "sha256": "930693cda12155b17ea5bb48b715ec63ecaaa8799a65b5b2e4b5a70c93a748d5",
+          "bytes": 4856
+        },
+        {
+          "alias": "sunscar-dunes_mid",
+          "kind": "parallax",
+          "src": "/assets/maps/sunscar-dunes/l2_mid.webp",
+          "width": 2400,
+          "height": 1080,
+          "premultipliedAlpha": true,
+          "extrudePx": 0,
+          "sha256": "930693cda12155b17ea5bb48b715ec63ecaaa8799a65b5b2e4b5a70c93a748d5",
+          "bytes": 4856
+        },
+        {
+          "alias": "sunscar-dunes_ground",
+          "kind": "parallax",
+          "src": "/assets/maps/sunscar-dunes/l3_ground.webp",
+          "width": 2400,
+          "height": 1080,
+          "premultipliedAlpha": true,
+          "extrudePx": 0,
+          "sha256": "f34ed618c792069e4d6a0c121a3d33a7ce322f4c26407f3719f4b8a0a425ed39",
+          "bytes": 50344
+        },
+        {
+          "alias": "sunscar-dunes_atmo",
+          "kind": "parallax",
+          "src": "/assets/maps/sunscar-dunes/l4_atmo.webp",
+          "width": 2400,
+          "height": 1080,
+          "premultipliedAlpha": true,
+          "extrudePx": 0,
+          "sha256": "ff4f439339811268e7656ed989c5a6a601b0f7caeb048b0d45a273cd96385fdf",
+          "bytes": 59498
+        }
+      ]
+    },
+    "map-frostveil-pass": {
+      "version": "2.0.0",
+      "assets": [
+        {
+          "alias": "frostveil-pass_sky",
+          "kind": "parallax",
+          "src": "/assets/maps/frostveil-pass/l0_sky.webp",
+          "width": 2400,
+          "height": 1080,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "e3725de7442226f0d11b4ec1ad0cfc551ad58afa8a55c9ec0bc28687730d4153",
+          "bytes": 407548
+        },
+        {
+          "alias": "frostveil-pass_far",
+          "kind": "parallax",
+          "src": "/assets/maps/frostveil-pass/l1_far.webp",
+          "width": 2400,
+          "height": 1080,
+          "premultipliedAlpha": true,
+          "extrudePx": 0,
+          "sha256": "930693cda12155b17ea5bb48b715ec63ecaaa8799a65b5b2e4b5a70c93a748d5",
+          "bytes": 4856
+        },
+        {
+          "alias": "frostveil-pass_mid",
+          "kind": "parallax",
+          "src": "/assets/maps/frostveil-pass/l2_mid.webp",
+          "width": 2400,
+          "height": 1080,
+          "premultipliedAlpha": true,
+          "extrudePx": 0,
+          "sha256": "930693cda12155b17ea5bb48b715ec63ecaaa8799a65b5b2e4b5a70c93a748d5",
+          "bytes": 4856
+        },
+        {
+          "alias": "frostveil-pass_ground",
+          "kind": "parallax",
+          "src": "/assets/maps/frostveil-pass/l3_ground.webp",
+          "width": 2400,
+          "height": 1080,
+          "premultipliedAlpha": true,
+          "extrudePx": 0,
+          "sha256": "f34ed618c792069e4d6a0c121a3d33a7ce322f4c26407f3719f4b8a0a425ed39",
+          "bytes": 50344
+        },
+        {
+          "alias": "frostveil-pass_atmo",
+          "kind": "parallax",
+          "src": "/assets/maps/frostveil-pass/l4_atmo.webp",
+          "width": 2400,
+          "height": 1080,
+          "premultipliedAlpha": true,
+          "extrudePx": 0,
+          "sha256": "74359a988896c5063170886916716ad0aa28811fbce1eed7c8ad7ff2df167442",
+          "bytes": 16804
+        }
+      ]
+    },
+    "map-emberfall-caldera": {
+      "version": "2.0.0",
+      "assets": [
+        {
+          "alias": "emberfall-caldera_sky",
+          "kind": "parallax",
+          "src": "/assets/maps/emberfall-caldera/l0_sky.webp",
+          "width": 2400,
+          "height": 1080,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "59335efda0bf58f502d1448b57ffce2bd5ef56121bb5e114e585e6eb1bc10b87",
+          "bytes": 291170
+        },
+        {
+          "alias": "emberfall-caldera_far",
+          "kind": "parallax",
+          "src": "/assets/maps/emberfall-caldera/l1_far.webp",
+          "width": 2400,
+          "height": 1080,
+          "premultipliedAlpha": true,
+          "extrudePx": 0,
+          "sha256": "930693cda12155b17ea5bb48b715ec63ecaaa8799a65b5b2e4b5a70c93a748d5",
+          "bytes": 4856
+        },
+        {
+          "alias": "emberfall-caldera_mid",
+          "kind": "parallax",
+          "src": "/assets/maps/emberfall-caldera/l2_mid.webp",
+          "width": 2400,
+          "height": 1080,
+          "premultipliedAlpha": true,
+          "extrudePx": 0,
+          "sha256": "930693cda12155b17ea5bb48b715ec63ecaaa8799a65b5b2e4b5a70c93a748d5",
+          "bytes": 4856
+        },
+        {
+          "alias": "emberfall-caldera_ground",
+          "kind": "parallax",
+          "src": "/assets/maps/emberfall-caldera/l3_ground.webp",
+          "width": 2400,
+          "height": 1080,
+          "premultipliedAlpha": true,
+          "extrudePx": 0,
+          "sha256": "f34ed618c792069e4d6a0c121a3d33a7ce322f4c26407f3719f4b8a0a425ed39",
+          "bytes": 50344
+        },
+        {
+          "alias": "emberfall-caldera_atmo",
+          "kind": "parallax",
+          "src": "/assets/maps/emberfall-caldera/l4_atmo.webp",
+          "width": 2400,
+          "height": 1080,
+          "premultipliedAlpha": true,
+          "extrudePx": 0,
+          "sha256": "3107498e2eea8e8fc3e3d7dfdec82b1d12391da165e81edd6113368adcc4d1b0",
+          "bytes": 82526
         }
       ]
     }

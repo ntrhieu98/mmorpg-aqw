@@ -1,7 +1,7 @@
-# Art Direction Bible — "HD Inked-Vector Fantasy"
+# Art Direction Bible — "HD Painted Fantasy"
 
 > **Phase 0 Deliverable** · Visual System Contract for Project Aethelore.  
-> Target: Capture the unmistakable bold-inked, heroic-silhouette Flash fantasy spirit of classic 2D browser MMOs, elevated to **crisp 2K/Retina HD** with dynamic lighting, 5-layer Parallax, Spine 2D secondary physics, and real-time hex recoloring.
+> Target: Rich hand-painted fantasy art on the heroic silhouettes and cutout bodies of classic 2D browser MMOs (ADR 0005), in **crisp 2K/Retina HD** with dynamic lighting, 5-layer Parallax, Spine 2D secondary physics, and real-time hex recoloring.
 
 ---
 
@@ -10,10 +10,10 @@
 | Axis | Strict Production Standard |
 |---|---|
 | **Master Resolution & Delivery** | Author source art at **2×–4× display scale** (character height ~512px master → ~128–160px logical on 1280×720 stage, razor-sharp at 200% zoom / Retina DPR 2). Runtime atlases exported as **premultiplied-alpha WebP (PNG fallback)** with **2px–4px edge extrusion padding** to eliminate haloing and atlas bleeding. |
-| **Linework (Ink Contours)** | Variable-weight calligraphic vector ink: outer silhouette `3.5–4.5px` (at 2× master), interior anatomical/armor detail `1.5–2.2px`. **Never pure `#000000`:** use biome-harmonized deep ink — `#120f1c` (default/hub/keep), `#0e1714` (forest), `#160d24` (dreadkeep/rift). |
-| **Cel Shading (3-Step Value Banding)** | 1) **Base Albedo** (high saturation, clean flat fill or subtle 10% gradient) → 2) **Core Shadow** (shifted 18–25% darker AND rotated ~15° cooler toward indigo/violet) → 3) **Crisp Rim / Specular Highlight** (hard-edged bright wedge along top-left key light direction on metal, hair, gems, and weapon edges). |
+| **Linework** | Thin dark brown contour, slightly heavier around the silhouette: about 1px at 120px display height. Interior forms are separated by paint, not by lines. **Never pure `#000000`.** |
+| **Painted Shading (3 Steps)** | 1) **Base colour** → 2) **Warm shadow** → 3) **Sunlit highlight** from a warm key light at the upper left, plus a thin golden rim light. Visible brushwork inside each step, but the three steps must still read at game size. The far arm and leg get full colour and detail, never a dark silhouette. |
 | **Proportions (Heroic Semi-Chibi)** | **4.6–5.0 heads tall**. Broad heroic shoulders/pauldrons (1.45× waist width), oversized readable gauntlets, boots, weapons (1.1–1.4× torso length), and sweeping capes/wings so every hero reads unmistakably in a 20-player room. |
-| **Figure-Ground Separation** | Environments stay in **35–70% mid-value & controlled saturation**; active characters, monsters, telegraphs, and VFX claim the **darkest crisp ink (`#120f1c`) and brightest specular peaks (`90–100%`)**. Ground walkmesh stays low-noise so feet, shadows, target rings, and boss AoE telegraphs read instantaneously. |
+| **Figure-Ground Separation** | Environments stay in **35–70% mid-value & controlled saturation**; active characters, monsters, telegraphs, and VFX claim the **darkest contours and brightest specular peaks (`90–100%`)**. Ground walkmesh stays low-noise so feet, shadows, target rings, and boss AoE telegraphs read instantaneously. |
 | **Camera & Stage Space** | Logical viewport **1280 × 720** (16:9 desktop-first, responsive letterbox/expand for mobile). Straight-on orthographic 2.5D side-view; horizon sits at **62–66% height**; walkable ground band occupies the lower **30–34%** (`y ≈ 475..695` in 1280×720 space, constrained by per-cell `walkmesh` polygon). |
 
 ---
@@ -51,20 +51,33 @@ One universal rigged skeleton (`hero_base.skel` / `.json`) shared across Body Ty
 - **IK Constraints:** Foot plant IK on `leg_front` / `leg_back` during `idle`, `cast_spell`, and `heavy_slam` so feet stay anchored on the walkmesh without sliding.
 
 ### 2.3 Canonical 12 Animations (60 FPS, Cross-Fade Mix Matrix)
+**Base pose (painted heroes):** standing upright, legs nearly straight, far arm down, weapon hand in front of the near hip, blade tilted about 16° below horizontal, as in AQW. One-shots outside a fight leave this pose and return to it (`STANCE` in `apps/client/src/demo/knight-clips.ts`). New weapons are cut so that they show this tilt in the hand.
+
+**Fight stance (painted heroes):** feet wide, knees bent, weapon up and forward, as in AQW. Attacks, casts and hits return to it (`GUARD` in the same file), and it is held for 4 s after the last blow. The 4 s are our own guess. Each weapon hold needs its own fight stance.
+
+**Shared motions (decided 2026-12-25):**
+- Stance and run are locked only after a second armor and a staff fit without a change to the skeleton.
+- Every class uses the same seven skill motions: slash, thrust, spin, slam, forward shot, raise and cast, self-buff. Effects and colours make the skills differ.
+- One hold per weapon type, in this order: one-handed (done), two-handed, staff, bow, daggers.
+- Male and female heroes share the skeleton. Armor is painted once; a second chest is painted only where it is needed.
+- Heads, hair and helms are painted at the sheet's size and worn at 125% (`HEAD_SIZE` in `knight-clips.ts`). That gives about 6 heads per body; the original has 4.5 to 5, but a larger head needs a broader body.
+
 | Animation | Loop | Duration | Purpose / Mix Time (`0.12s` default) |
 |---|---:|---:|---|
 | `idle` | Yes | 1.6s | Breathing chest rise, gentle weapon sway, eye blink track |
 | `walk` | Yes | 0.72s | Smooth patrol stride inside hubs |
 | `run` | Yes | 0.52s | Crisp combat/exploration movement with leaning torso & trailing cape |
-| `auto_attack_1` | No | 0.45s | Snappy diagonal slash / bolt cast (mix-back `0.10s` to `idle`) |
-| `auto_attack_2` | No | 0.48s | Reverse follow-through combo swing (alternates with `_1`) |
-| `cast_spell` | No | 0.58s | Raised staff/hand channel with chest flare & anticipation frame |
+| `auto_attack_1` | No | 0.42s (measured) | Snappy diagonal slash / bolt cast (mix-back `0.10s` to `idle`) |
+| `auto_attack_2` | No | 0.42s (measured) | Reverse follow-through combo swing (alternates with `_1`) |
+| `cast_spell` | No | 0.30s (measured) | Raised staff/hand channel with chest flare & anticipation frame |
 | `heavy_slam` | No | 0.68s | High anticipation jump/overhead cleave for Rank 5 / burst skills |
 | `dodge_back` | No | 0.36s | Quick crouched sidestep/lean + afterimage trigger |
 | `hit_react` | No | 0.28s | Additive track recoil + white hit-flash (never blocks movement) |
 | `death` | No | 0.85s | Dramatic knee-drop collapse + weapon drop |
 | `emote_dance` | Yes | 1.4s | Social town rhythm dance (`/dance`) |
 | `emote_wave` | No | 1.0s | Friendly greeting wave (`/wave`) |
+
+Measured means timed on AQW footage; the source is named in `knight-clips.ts`. The live game still uses its older clips and durations until it gets the painted hero.
 
 ---
 

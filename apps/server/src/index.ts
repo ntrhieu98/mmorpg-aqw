@@ -2,10 +2,15 @@ import { fileURLToPath } from 'node:url';
 import { Server } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import { DrizzlePgRepository, InMemoryTransactionalRepository, type GameRepository } from '@aethelore/db';
-import { AuthService, MetricsCollector, mountPortalRoutes, type ExpressLikeApp } from './services/auth.js';
+import { REPORT_RETENTION_DAYS } from '@aethelore/shared';
+import { AuthService, MetricsCollector, mountPortalRoutes, resolveAuthSecret, type ExpressLikeApp } from './services/auth.js';
 import { StructuredLogger } from './services/logger.js';
+import { internalCause } from './services/public-error.js';
 import { RedisBus } from './services/redis-bus.js';
 import { ZoneRoom, configureZoneRoomDeps } from './rooms/ZoneRoom.js';
+
+const SHUTDOWN_TIMEOUT_MS = 10_000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface ServerBootstrapOptions {
   port?: number;
@@ -30,6 +35,9 @@ export async function createGameServer(opts: ServerBootstrapOptions = {}): Promi
   const host = opts.host ?? process.env.HOST ?? '127.0.0.1';
   const databaseUrl = opts.databaseUrl ?? process.env.DATABASE_URL;
   const redisUrl = opts.redisUrl ?? process.env.REDIS_URL;
+  const logger = new StructuredLogger('aethelore-server', Boolean(opts.silent));
+  // Before opening any connection, so a misconfigured server exits instead of hanging
+  const authSecret = resolveAuthSecret(process.env, Boolean(databaseUrl), logger);
 
   let repo: GameRepository;
   if (databaseUrl) {
@@ -41,11 +49,10 @@ export async function createGameServer(opts: ServerBootstrapOptions = {}): Promi
   }
 
   const redis = new RedisBus(redisUrl);
-  const auth = new AuthService(repo);
+  const auth = new AuthService(repo, authSecret);
   const metrics = new MetricsCollector();
-  const logger = new StructuredLogger('aethelore-server', Boolean(opts.silent));
 
-  configureZoneRoomDeps({ repo, auth, redis, metrics, logger });
+  configureZoneRoomDeps({ repo, auth, redis, metrics, logger, devCommands: process.env.ENABLE_DEV_COMMANDS === 'true' });
 
   const transport = new WebSocketTransport();
   const server = new Server({
@@ -53,7 +60,7 @@ export async function createGameServer(opts: ServerBootstrapOptions = {}): Promi
     greet: false,
     gracefullyShutdown: false,
     express: (app) => {
-      mountPortalRoutes(app as unknown as ExpressLikeApp, { auth, repo, redis, metrics });
+      mountPortalRoutes(app as unknown as ExpressLikeApp, { auth, repo, redis, metrics, logger });
     },
   });
 
@@ -69,6 +76,18 @@ export async function createGameServer(opts: ServerBootstrapOptions = {}): Promi
     redis: redisUrl ? 'redis' : 'memory',
   });
 
+  const purgeReports = async () => {
+    try {
+      await repo.social.purgeReports(new Date(Date.now() - REPORT_RETENTION_DAYS * DAY_MS));
+    } catch (err) {
+      logger.error('report_purge_failed', { error: internalCause(err) });
+    }
+  };
+  // Not awaited: a slow or failing purge must not hold up startup
+  void purgeReports();
+  const purgeTimer = setInterval(() => void purgeReports(), DAY_MS);
+  purgeTimer.unref();
+
   return {
     server,
     port: boundPort,
@@ -77,6 +96,7 @@ export async function createGameServer(opts: ServerBootstrapOptions = {}): Promi
     auth,
     metrics,
     shutdown: async () => {
+      clearInterval(purgeTimer);
       await server.gracefullyShutdown(false);
       await redis.close();
       await repo.close?.();
@@ -86,5 +106,29 @@ export async function createGameServer(opts: ServerBootstrapOptions = {}): Promi
 
 const isMain = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
 if (isMain) {
-  void createGameServer();
+  try {
+    const game = await createGameServer();
+    let stopping = false;
+    const stop = () => {
+      // Ctrl+C can arrive twice: from the terminal and from the pnpm/tsx parent process
+      if (stopping) return;
+      stopping = true;
+      setTimeout(() => {
+        console.error('Shutdown timed out; some progress may not be saved');
+        process.exit(1);
+      }, SHUTDOWN_TIMEOUT_MS).unref();
+      game.shutdown().then(
+        () => process.exit(0),
+        (err) => {
+          console.error(err);
+          process.exit(1);
+        },
+      );
+    };
+    process.on('SIGINT', stop);
+    process.on('SIGTERM', stop);
+  } catch (err) {
+    console.error(err instanceof Error ? err.message : err);
+    process.exit(1);
+  }
 }

@@ -5,10 +5,10 @@ import {
   ECONOMY_ITEMS,
   FACTIONS,
   MERGE_RECIPES,
-  QUESTS,
   WORLD_MAPS,
+  canInviteToGuild,
+  levelRequiredMessage,
   rankForCp,
-  repRankForPoints,
   type EnhancementSlot,
   type EnhancementType,
   type ForgePerkId,
@@ -16,16 +16,30 @@ import {
 } from '@aethelore/shared';
 import { useGameStore } from '../store/game-store.js';
 import { gameClient } from '../net/game-client.js';
+import { BlockButtons } from './PlayerActions.js';
+import { ItemIcon } from './item-icons/ItemIcon.js';
+import { SocialWindow } from './SocialWindow.js';
+import { GearBonus } from './quests/details.js';
+import { QuestLog } from './quests/QuestLog.js';
 
 const ENH_TYPES: EnhancementType[] = ['fighter', 'thief', 'wizard', 'lucky', 'healer', 'hybrid'];
+const ENH_LABELS: Record<EnhancementType, string> = {
+  fighter: 'Might',
+  thief: 'Finesse',
+  wizard: 'Arcane',
+  lucky: 'Fortune',
+  healer: 'Vitality',
+  hybrid: 'Balance',
+};
+const COLOR_LABELS = { base: 'Main', trim: 'Trim', acc: 'Accent', hair: 'Hair', skin: 'Skin', eye: 'Eyes' } as const;
 const FORGE_PERKS: Array<{ id: ForgePerkId | ''; label: string; desc: string }> = [
   { id: '', label: 'None', desc: 'Standard enhancement' },
-  { id: 'emberbrand', label: 'Emberbrand', desc: '25% auto-hit flame burst (3s ICD)' },
-  { id: 'aegis_ward', label: 'Aegis Ward', desc: '+25% All-In DR below 50% HP (12s ICD)' },
-  { id: 'chrono_spark', label: 'Chrono Spark', desc: 'Skill 5 grants +15% Haste & -15% MP cost' },
-  { id: 'vampiric_edge', label: 'Vampiric Edge', desc: 'Crits heal 12% dmg dealt (2s ICD)' },
-  { id: 'elysium_flow', label: 'Elysium Flow', desc: 'Skill 3 restores missing MP (6s ICD)' },
-  { id: 'penitence', label: 'Penitence', desc: 'Passive +20% All-In DR, -8% Crit' },
+  { id: 'emberbrand', label: 'Emberbrand', desc: '25% chance of a flame burst on auto attacks (3s cooldown)' },
+  { id: 'aegis_ward', label: 'Aegis Ward', desc: '25% less damage taken below 50% HP (12s cooldown)' },
+  { id: 'chrono_spark', label: 'Chrono Spark', desc: 'Skill 5 grants +15% Haste and 15% lower MP cost' },
+  { id: 'vampiric_edge', label: 'Vampiric Edge', desc: 'Critical hits heal 12% of damage dealt (2s cooldown)' },
+  { id: 'elysium_flow', label: 'Wellspring Flow', desc: 'Skill 3 restores missing MP (6s cooldown)' },
+  { id: 'penitence', label: 'Stoneguard', desc: 'Always 20% less damage taken, 8% less critical chance' },
 ];
 
 export function GameModals() {
@@ -36,6 +50,8 @@ export function GameModals() {
   const me = useGameStore((s) => (s.mySessionId ? s.players[s.mySessionId] : undefined));
   const inspectData = useGameStore((s) => s.inspectData);
   const isGuest = useGameStore((s) => s.isGuest);
+  const social = useGameStore((s) => s.social);
+  const inspected = useGameStore((s) => (s.inspectData ? s.players[s.inspectData.sessionId] : undefined));
 
   const [roomNumInput, setRoomNumInput] = useState('');
   const [invTab, setInvTab] = useState<'bag' | 'bank' | 'shop'>('bag');
@@ -49,6 +65,11 @@ export function GameModals() {
   if (!activeModal) return null;
 
   const close = () => setModal(null);
+  const level = privateData?.level ?? 1;
+  const isBlocked = social?.blocked.some((p) => p.characterId === inspectData?.characterId);
+  const canAddFriend =
+    social && inspected && ![...social.friends, ...social.outgoing, ...social.incoming].some((p) => p.characterId === inspected.characterId);
+  const canAddToGuild = social?.guild && canInviteToGuild(social.guild.myRole) && inspected && !inspected.guildTag;
 
   const updateColors = (patch: Partial<HeroColors>) => {
     if (!me) return;
@@ -70,14 +91,15 @@ export function GameModals() {
       >
         <div className="mb-4 flex items-center justify-between border-b border-slate-800 pb-2.5">
           <h2 className="text-base font-black tracking-wide text-amber-300 uppercase">
-            {activeModal === 'world_map' && 'World Map & /join Instancing'}
+            {activeModal === 'world_map' && 'World Map'}
             {activeModal === 'inventory_bank' && 'Bag, Bank Vault & General Shop'}
-            {activeModal === 'classes' && 'Classes (Rank 1–10 · 8 Stat Models)'}
+            {activeModal === 'classes' && 'Classes'}
             {activeModal === 'merge_forge' && 'Merge Shop & Forge Enhancements'}
-            {activeModal === 'salon' && 'Color Salon & Paper-Doll Customization'}
+            {activeModal === 'salon' && 'Color Salon'}
             {activeModal === 'quests' && 'Quests & Faction Reputations'}
             {activeModal === 'inspect' && `Inspect Hero — ${inspectData?.name ?? ''}`}
             {activeModal === 'account' && 'Account Security & Save Progress'}
+            {activeModal === 'social' && 'Friends & Guild'}
           </h2>
           <button
             type="button"
@@ -91,8 +113,8 @@ export function GameModals() {
         {/* 1. WORLD MAP */}
         {activeModal === 'world_map' && (
           <div className="space-y-3">
-            <div className="flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/70 p-2.5 text-xs">
-              <span className="font-bold text-slate-300">Room Number (blank = public auto-overflow, ≥1000 = private):</span>
+            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/70 p-2.5 text-xs">
+              <span className="font-bold text-slate-300">Room number (blank for a public room, 1000 or higher for a private one):</span>
               <input
                 data-testid="room-number-input"
                 type="text"
@@ -111,25 +133,26 @@ export function GameModals() {
                   <div>
                     <div className="flex items-center justify-between">
                       <span className="font-black text-amber-200">{m.name}</span>
-                      <span className="rounded bg-slate-800 px-2 py-0.5 text-[10px] font-bold text-sky-300">
+                      <span className="rounded bg-slate-800 px-2 py-0.5 text-xs font-bold text-sky-300">
                         {m.levelRange}
                       </span>
                     </div>
-                    <div className="mt-1 text-[11px] text-slate-400">
-                      /join {m.id} · Public Cap: {m.publicCap} · Cells: {Object.keys(m.cells).join(' → ')}
+                    <div className="mt-1 text-xs text-slate-400">
+                      Up to {m.publicCap} players · Areas: {Object.values(m.cells).map((c) => c.title).join(', ')}
                     </div>
                   </div>
                   <button
                     type="button"
                     data-testid={`travel-${m.id}`}
+                    disabled={level < m.minLevel}
                     onClick={() => {
                       const target = roomNumInput ? `${m.id}-${roomNumInput}` : m.id;
                       void gameClient.joinZone(target);
                       close();
                     }}
-                    className="mt-2.5 rounded-lg bg-amber-500 py-1.5 text-xs font-black text-slate-950 hover:bg-amber-400"
+                    className="mt-2.5 rounded-lg bg-amber-500 py-1.5 text-xs font-black text-slate-950 hover:bg-amber-400 disabled:cursor-not-allowed disabled:bg-slate-800 disabled:text-slate-500"
                   >
-                    Travel to {m.name}
+                    {level < m.minLevel ? levelRequiredMessage(m.minLevel) : `Travel to ${m.name}`}
                   </button>
                 </div>
               ))}
@@ -155,14 +178,14 @@ export function GameModals() {
                 >
                   <div className="flex items-center justify-between">
                     <span className="font-black text-amber-200">{cls.name}</span>
-                    <span className="rounded bg-sky-950 px-2 py-0.5 text-[10px] font-black text-sky-300">
+                    <span className="rounded bg-sky-950 px-2 py-0.5 text-xs font-black text-sky-300">
                       Rank {rank}/10
                     </span>
                   </div>
-                  <div className="text-[11px] text-slate-400">
-                    {cls.archetype} · {cls.statModel} · {cls.manaModel}
+                  <div className="text-xs text-slate-400">
+                    {cls.archetype}
                   </div>
-                  <div className="mt-1.5 space-y-0.5 text-[10.5px] text-slate-300">
+                  <div className="mt-1.5 space-y-0.5 text-xs text-slate-300">
                     <div>
                       <b className="text-emerald-300">R4:</b> {cls.passiveRank4.name} ({cls.passiveRank4.desc})
                     </div>
@@ -194,8 +217,8 @@ export function GameModals() {
         {/* 3. INVENTORY / BANK / SHOP */}
         {activeModal === 'inventory_bank' && privateData && (
           <div>
-            <div className="mb-3 flex items-center justify-between">
-              <div className="flex gap-1.5">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap gap-1.5">
                 {(['bag', 'bank', 'shop'] as const).map((t) => (
                   <button
                     key={t}
@@ -230,30 +253,33 @@ export function GameModals() {
                     return (
                       <div
                         key={`${entry.itemId}_${entry.location}`}
-                        className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-900/80 px-3 py-2 text-xs"
+                        className="flex flex-wrap items-center justify-between gap-y-1.5 rounded-lg border border-slate-800 bg-slate-900/80 px-3 py-2 text-xs"
                       >
-                        <div>
+                        <ItemIcon itemId={entry.itemId} />
+                        <div className="min-w-0 flex-1 basis-40 px-3 break-words">
                           <span className="font-extrabold text-amber-100">{def?.name ?? entry.itemId}</span>
                           {entry.qty > 1 && <span className="ml-1.5 text-amber-300">x{entry.qty}</span>}
                           {entry.storageTag === 'ARCHIVE_FREE' && (
-                            <span className="ml-2 rounded bg-amber-500/20 px-1.5 py-0.5 text-[9.5px] font-black text-amber-300">
-                              ARCHIVE_FREE (0 Bank Slots)
+                            <span className="ml-2 rounded bg-amber-500/20 px-1.5 py-0.5 text-xs font-black text-amber-300">
+                              Uses no vault slot
                             </span>
                           )}
                           {isEquipped && (
-                            <span className="ml-2 rounded bg-emerald-900 px-1.5 py-0.5 text-[9.5px] font-bold text-emerald-300">
+                            <span className="ml-2 rounded bg-emerald-900 px-1.5 py-0.5 text-xs font-bold text-emerald-300">
                               Equipped
                             </span>
                           )}
+                          <GearBonus def={def} />
                         </div>
-                        <div className="flex gap-1.5">
+                        <div className="ml-auto flex gap-1.5">
                           {invTab === 'bag' && equippable && !isEquipped && (
                             <button
                               type="button"
+                              disabled={level < (def.minLevel ?? 1)}
                               onClick={() => gameClient.sendIntent({ type: 'equip_item', itemId: entry.itemId })}
-                              className="rounded bg-amber-500 px-2.5 py-1 text-[10.5px] font-black text-slate-950"
+                              className="rounded bg-amber-500 px-2.5 py-1 text-xs font-black text-slate-950 disabled:cursor-not-allowed disabled:bg-slate-800 disabled:text-slate-500"
                             >
-                              Equip
+                              {level < (def.minLevel ?? 1) ? levelRequiredMessage(def.minLevel!) : 'Equip'}
                             </button>
                           )}
                           <button
@@ -266,7 +292,7 @@ export function GameModals() {
                                 qty: entry.qty,
                               })
                             }
-                            className="rounded border border-sky-500/60 bg-sky-950/70 px-2.5 py-1 text-[10.5px] font-bold text-sky-200"
+                            className="rounded border border-sky-500/60 bg-sky-950/70 px-2.5 py-1 text-xs font-bold text-sky-200"
                           >
                             {invTab === 'bag' ? 'Store in Bank' : 'Withdraw'}
                           </button>
@@ -284,14 +310,20 @@ export function GameModals() {
                       key={item.id}
                       className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-900/80 p-2.5 text-xs"
                     >
-                      <div>
+                      <ItemIcon itemId={item.id} />
+                      <div className="min-w-0 flex-1 px-3 break-words">
                         <div className="font-extrabold text-amber-100">{item.name}</div>
-                        <div className="text-[10.5px] text-slate-400">{item.desc}</div>
+                        <div className="text-xs text-slate-400">{item.desc}</div>
+                        <GearBonus def={item} />
+                        {level < (item.minLevel ?? 1) && (
+                          <div className="text-xs font-bold text-rose-300">{levelRequiredMessage(item.minLevel!)}</div>
+                        )}
                       </div>
                       <button
                         type="button"
+                        disabled={level < (item.minLevel ?? 1)}
                         onClick={() => gameClient.sendIntent({ type: 'shop_buy', shopId: 'citadel_general', itemId: item.id })}
-                        className="shrink-0 rounded bg-amber-500 px-2.5 py-1 text-[10.5px] font-black text-slate-950 hover:bg-amber-400"
+                        className="shrink-0 rounded bg-amber-500 px-2.5 py-1 text-xs font-black text-slate-950 hover:bg-amber-400 disabled:cursor-not-allowed disabled:bg-slate-800 disabled:text-slate-500"
                       >
                         {item.goldPrice > 0 ? `${item.goldPrice}g` : `${item.gemPrice} ◆`}
                       </button>
@@ -305,7 +337,7 @@ export function GameModals() {
         {/* 4. MERGE SHOP & FORGE ENHANCEMENTS */}
         {activeModal === 'merge_forge' && privateData && (
           <div>
-            <div className="mb-3 flex gap-1.5">
+            <div className="mb-3 flex flex-wrap gap-1.5">
               <button
                 type="button"
                 onClick={() => setForgeTab('merge')}
@@ -322,7 +354,7 @@ export function GameModals() {
                   forgeTab === 'enhance' ? 'bg-amber-500 text-slate-950' : 'bg-slate-900 text-slate-300'
                 }`}
               >
-                4-Slot Enhancements & Forge Perks
+                Enhancements & Forge Perks
               </button>
             </div>
 
@@ -335,13 +367,15 @@ export function GameModals() {
                       key={rec.id}
                       className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900/80 p-3 text-xs"
                     >
-                      <div>
+                      <ItemIcon itemId={rec.outputItemId} />
+                      <div className="min-w-0 flex-1 basis-40 break-words">
                         <div className="font-black text-amber-200">{outItem?.name ?? rec.outputItemId}</div>
-                        <div className="text-[11px] text-slate-400">
+                        <div className="text-xs text-slate-400">
                           Requires: {rec.goldCost}g ·{' '}
                           {rec.ingredients.map((ing) => `${ECONOMY_ITEMS[ing.itemId]?.name ?? ing.itemId} x${ing.qty}`).join(', ')}
-                          {rec.requiredFaction && ` · ${rec.requiredFaction.factionId} Rank ${rec.requiredFaction.rank}`}
+                          {rec.requiredFaction && ` · ${FACTIONS[rec.requiredFaction.factionId]?.name} Rank ${rec.requiredFaction.rank}`}
                         </div>
+                        <GearBonus def={outItem} />
                       </div>
                       <button
                         type="button"
@@ -362,7 +396,7 @@ export function GameModals() {
                     <div key={slot} className="rounded-xl border border-slate-800 bg-slate-900/80 p-3 text-xs">
                       <div className="mb-1.5 flex items-center justify-between">
                         <span className="font-black uppercase text-amber-300">{slot} Slot</span>
-                        <span className="text-[11px] text-slate-400">Scales to Hero Lv.{privateData.level}</span>
+                        <span className="text-xs text-slate-400">Scales to Hero Lv.{privateData.level}</span>
                       </div>
                       <div className="flex flex-wrap gap-1">
                         {ENH_TYPES.map((t) => (
@@ -370,16 +404,16 @@ export function GameModals() {
                             key={t}
                             type="button"
                             onClick={() => gameClient.sendIntent({ type: 'enhance_slot', slot, enhType: t, perk: cur.perk ?? null })}
-                            className={`rounded px-2 py-1 text-[10.5px] font-bold uppercase ${
+                            className={`rounded px-2 py-1 text-xs font-bold uppercase ${
                               cur.type === t ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-slate-300'
                             }`}
                           >
-                            {t}
+                            {ENH_LABELS[t]}
                           </button>
                         ))}
                       </div>
-                      <div className="mt-2 flex items-center gap-2">
-                        <span className="text-[11px] font-bold text-fuchsia-300">Forge Perk:</span>
+                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                        <span className="text-xs font-bold text-fuchsia-300">Forge Perk:</span>
                         <select
                           value={cur.perk ?? ''}
                           onChange={(e) =>
@@ -390,7 +424,7 @@ export function GameModals() {
                               perk: (e.target.value || null) as ForgePerkId | null,
                             })
                           }
-                          className="rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-amber-100"
+                          className="min-w-0 max-w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-amber-100"
                         >
                           {FORGE_PERKS.map((p) => (
                             <option key={p.id || 'none'} value={p.id}>
@@ -416,9 +450,9 @@ export function GameModals() {
                   key={channel}
                   className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-900/90 px-3 py-2 text-xs font-bold"
                 >
-                  <span className="uppercase text-slate-300">{channel}</span>
+                  <span className="uppercase text-slate-300">{COLOR_LABELS[channel]}</span>
                   <div className="flex items-center gap-2">
-                    <span className="font-mono text-[10.5px] text-amber-200">{me.appearance.colors[channel]}</span>
+                    <span className="font-mono text-xs text-amber-200">{me.appearance.colors[channel]}</span>
                     <input
                       data-testid={`salon-color-${channel}`}
                       type="color"
@@ -447,20 +481,6 @@ export function GameModals() {
             </div>
 
             <div className="flex flex-wrap gap-2">
-              {(['showHelm', 'showCape', 'showPet'] as const).map((toggle) => (
-                <button
-                  key={toggle}
-                  type="button"
-                  onClick={() => gameClient.sendIntent({ type: 'update_appearance', [toggle]: !me.appearance[toggle] })}
-                  className={`rounded-lg border px-3 py-1.5 text-xs font-bold ${
-                    me.appearance[toggle]
-                      ? 'border-emerald-400 bg-emerald-950/60 text-emerald-200'
-                      : 'border-slate-700 bg-slate-900 text-slate-400'
-                  }`}
-                >
-                  {toggle.replace('show', '')}: {me.appearance[toggle] ? 'Visible' : 'Hidden'}
-                </button>
-              ))}
               <button
                 type="button"
                 onClick={() =>
@@ -478,66 +498,7 @@ export function GameModals() {
         )}
 
         {/* 6. QUESTS & REPUTATIONS */}
-        {activeModal === 'quests' && privateData && (
-          <div className="space-y-4">
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-              {Object.values(FACTIONS).map((fac) => {
-                const pts = privateData.reputations[fac.id] ?? 0;
-                const rk = repRankForPoints(pts);
-                return (
-                  <div key={fac.id} className="rounded-xl border border-slate-800 bg-slate-900/80 p-2.5 text-xs">
-                    <div className="font-black text-amber-200">{fac.name}</div>
-                    <div className="text-[10.5px] text-slate-400">
-                      {fac.alignment} · Rank {rk}/10 ({pts.toLocaleString()} Rep)
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="space-y-2">
-              {Object.values(QUESTS).map((q) => {
-                const st = privateData.quests[q.id];
-                const isActive = st?.status === 'active';
-                const canTurnIn = isActive && q.objectives.every((o) => (st.progress[o.targetId] ?? 0) >= o.count);
-                return (
-                  <div key={q.id} className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900/80 p-3 text-xs">
-                    <div>
-                      <div className="font-black text-amber-100">{q.name}</div>
-                      <div className="text-[11px] text-slate-400">
-                        {q.objectives.map((o) => `${o.label} (${st?.progress[o.targetId] ?? 0}/${o.count})`).join(' · ')}
-                      </div>
-                      <div className="mt-0.5 text-[10.5px] text-emerald-300">
-                        Rewards: {q.rewards.gold}g · {q.rewards.xp} XP · {q.rewards.cp} CP
-                        {q.rewards.gems ? ` · ${q.rewards.gems} Gems` : ''}
-                      </div>
-                    </div>
-                    <div className="flex shrink-0 gap-1.5">
-                      {!isActive && (
-                        <button
-                          type="button"
-                          onClick={() => gameClient.sendIntent({ type: 'quest_accept', questId: q.id })}
-                          className="rounded-lg bg-amber-500 px-3 py-1.5 font-black text-slate-950"
-                        >
-                          Accept
-                        </button>
-                      )}
-                      {canTurnIn && (
-                        <button
-                          type="button"
-                          onClick={() => gameClient.sendIntent({ type: 'quest_turnin', questId: q.id })}
-                          className="rounded-lg bg-emerald-400 px-3 py-1.5 font-black text-slate-950"
-                        >
-                          Turn-In
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
+        {activeModal === 'quests' && <QuestLog />}
 
         {/* 7. INSPECT PLAYER */}
         {activeModal === 'inspect' && inspectData && (
@@ -552,26 +513,57 @@ export function GameModals() {
                 </div>
               </div>
               {inspectData.sessionId !== mySessionId && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    gameClient.sendIntent({ type: 'party_action', action: 'invite', targetName: inspectData.name });
-                    close();
-                  }}
-                  className="rounded-lg bg-sky-500 px-3 py-1.5 font-black text-slate-950"
-                >
-                  Invite to Party
-                </button>
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  {!isBlocked && canAddFriend && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        gameClient.sendIntent({ type: 'friend_request', targetName: inspectData.name });
+                        close();
+                      }}
+                      className="rounded-lg bg-emerald-500 px-3 py-1.5 font-black text-slate-950"
+                    >
+                      Add Friend
+                    </button>
+                  )}
+                  {!isBlocked && canAddToGuild && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        gameClient.sendIntent({ type: 'guild_invite', targetName: inspectData.name });
+                        close();
+                      }}
+                      className="rounded-lg bg-amber-500 px-3 py-1.5 font-black text-slate-950"
+                    >
+                      Invite to Guild
+                    </button>
+                  )}
+                  {!isBlocked && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        gameClient.sendIntent({ type: 'party_action', action: 'invite', targetName: inspectData.name });
+                        close();
+                      }}
+                      className="rounded-lg bg-sky-500 px-3 py-1.5 font-black text-slate-950"
+                    >
+                      Invite to Party
+                    </button>
+                  )}
+                  <BlockButtons player={inspectData} onBlockChange={close} onReport={close} />
+                </div>
               )}
             </div>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               <div className="rounded-lg bg-slate-900 p-2">Max HP: <b>{inspectData.derivedStats.maxHp}</b></div>
-              <div className="rounded-lg bg-slate-900 p-2">AP / SP: <b>{inspectData.derivedStats.attackPower}/{inspectData.derivedStats.spellPower}</b></div>
+              <div className="rounded-lg bg-slate-900 p-2">Attack / Spell power: <b>{inspectData.derivedStats.attackPower}/{inspectData.derivedStats.spellPower}</b></div>
               <div className="rounded-lg bg-slate-900 p-2">Crit: <b>{(inspectData.derivedStats.critChance * 100).toFixed(1)}%</b></div>
-              <div className="rounded-lg bg-slate-900 p-2">Haste / DR: <b>{(inspectData.derivedStats.haste * 100).toFixed(0)}% / {(inspectData.derivedStats.allInDr * 100).toFixed(0)}%</b></div>
+              <div className="rounded-lg bg-slate-900 p-2">Haste / Damage reduction: <b>{(inspectData.derivedStats.haste * 100).toFixed(0)}% / {(inspectData.derivedStats.allInDr * 100).toFixed(0)}%</b></div>
             </div>
           </div>
         )}
+
+        {activeModal === 'social' && <SocialWindow />}
 
         {/* 8. ACCOUNT UPGRADE / LOGIN */}
         {activeModal === 'account' && (

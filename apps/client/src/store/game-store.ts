@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { DerivedCombatStats, EnhancementConfig, EnhancementSlot, HeroAppearance } from '@aethelore/shared';
+import type { DerivedCombatStats, EnhancementConfig, EnhancementSlot, HeroAppearance, QuestProgressState, SocialSyncPayload, SocialPerson } from '@aethelore/shared';
 
 export type ModalId =
   | null
@@ -10,6 +10,7 @@ export type ModalId =
   | 'salon'
   | 'quests'
   | 'inspect'
+  | 'social'
   | 'account';
 
 export interface SyncedAura {
@@ -108,7 +109,7 @@ export interface PrivateSyncPayload {
   inventory: InventoryItemView[];
   equipped: Record<string, string | null>;
   enhancements: Partial<Record<EnhancementSlot, EnhancementConfig>>;
-  quests: Record<string, { status: 'active' | 'completed'; progress: Record<string, number>; completedCount: number }>;
+  quests: Record<string, QuestProgressState>;
   reputations: Record<string, number>;
   pendingDrops: PendingDropEntry[];
   derivedStats: DerivedCombatStats;
@@ -121,12 +122,16 @@ export interface ChatEntry {
   id: string;
   channel: 'zone' | 'party' | 'guild' | 'whisper' | 'system' | 'emote';
   from: string;
+  fromId?: string;
   text: string;
   ts: number;
 }
 
+export type PlayerRef = Pick<SocialPerson, 'characterId' | 'name'>;
+
 export interface InspectResultData {
   sessionId: string;
+  characterId: string;
   name: string;
   level: number;
   classId: string;
@@ -161,8 +166,15 @@ export interface GameStoreState {
   bossBanner: { text: string; phase: number; expiresAt: number } | null;
   partyInvite: { from: string; partyId: string } | null;
   inspectData: InspectResultData | null;
+  /** The NPC whose dialogue box is open. */
+  npcDialog: { npcId: string; name: string } | null;
   toast: { text: string; tone: 'info' | 'error' | 'gold'; id: number } | null;
   activeModal: ModalId;
+  social: SocialSyncPayload | null;
+  /** A new object on every Whisper click, so the chat input takes focus again for the same name. */
+  whisperTo: { name: string } | null;
+  /** The player the report form is open for. */
+  reportTarget: PlayerRef | null;
   fps: number;
   showPerfOverlay: boolean;
   perfStats: {
@@ -178,12 +190,16 @@ export interface GameStoreState {
   };
 
   setModal: (m: ModalId) => void;
+  startWhisper: (name: string) => void;
+  stopWhisper: () => void;
+  setReportTarget: (target: PlayerRef | null) => void;
   togglePerfOverlay: () => void;
   pushChat: (entry: Omit<ChatEntry, 'id' | 'ts'>) => void;
   showToast: (text: string, tone?: 'info' | 'error' | 'gold') => void;
   setBossBanner: (banner: GameStoreState['bossBanner']) => void;
   setPartyInvite: (inv: GameStoreState['partyInvite']) => void;
   setInspectData: (data: InspectResultData | null) => void;
+  setNpcDialog: (npc: GameStoreState['npcDialog']) => void;
   setPerfStats: (stats: GameStoreState['perfStats']) => void;
 }
 
@@ -223,8 +239,12 @@ export const useGameStore = create<GameStoreState>((set) => ({
   bossBanner: null,
   partyInvite: null,
   inspectData: null,
+  npcDialog: null,
   toast: null,
   activeModal: null,
+  social: null,
+  whisperTo: null,
+  reportTarget: null,
   fps: 60,
   showPerfOverlay: false,
   perfStats: {
@@ -239,7 +259,10 @@ export const useGameStore = create<GameStoreState>((set) => ({
     buildHash: 'dev',
   },
 
-  setModal: (activeModal) => set({ activeModal }),
+  setModal: (activeModal) => set({ activeModal, npcDialog: null }),
+  startWhisper: (name) => set({ whisperTo: { name } }),
+  stopWhisper: () => set({ whisperTo: null }),
+  setReportTarget: (reportTarget) => set({ reportTarget }),
   togglePerfOverlay: () => set((s) => ({ showPerfOverlay: !s.showPerfOverlay })),
   pushChat: (entry) =>
     set((s) => {
@@ -257,6 +280,7 @@ export const useGameStore = create<GameStoreState>((set) => ({
   },
   setBossBanner: (bossBanner) => set({ bossBanner }),
   setPartyInvite: (partyInvite) => set({ partyInvite }),
+  setNpcDialog: (npcDialog) => set({ npcDialog, activeModal: null }),
   setInspectData: (inspectData) => set({ inspectData, activeModal: inspectData ? 'inspect' : null }),
   setPerfStats: (perfStats) => set({ perfStats, fps: perfStats.fps }),
 }));

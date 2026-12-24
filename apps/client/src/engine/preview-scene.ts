@@ -86,7 +86,7 @@ export class PreviewScene {
     const storeState = usePreviewStore.getState();
     const [layerTextures, bundle] = await Promise.all([
       Promise.all(this.cell.parallaxLayers.map((l) => Assets.load<Texture>(l.src))),
-      loadHeroAssetBundle(storeState.appearance.colors),
+      loadHeroAssetBundle(storeState.appearance.colors, true),
     ]);
 
     if (this.destroyed) return;

@@ -4,3 +4,6 @@ dist/
 .env
 .DS_Store
 playtest-out/
+
+# Generated item catalogue from the design handoff (large, reference only)
+aqw-rea-painted/handoff-local/items/

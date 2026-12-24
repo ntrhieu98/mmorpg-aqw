@@ -1,8 +1,8 @@
 // High-Craft HD Character Rig with real-time 6-channel GPU RecolorMaskShader:
-// Renders ALL 3/3 >95% HD Flash-cel hero illustrations (Vanguard Knight, Astral Arcanist,
-// Dreadlord Sovereign) with pixel-aligned HSV recolor masks, lively procedural animation
-// curves matching all 12 canonical animations, hit-flash & prestige ground aura ring!
+// Renders one HD Flash-cel hero illustration per gear set preset with pixel-aligned HSV recolor masks, hit-flash & prestige
+// ground aura ring. Heroes listed in ./rigs move on a skeleton; the others are one flat picture with procedural curves.
 import {
+  AlphaFilter,
   Assets,
   Container,
   Graphics,
@@ -13,72 +13,72 @@ import {
   type Renderer,
   type Texture,
 } from 'pixi.js';
-import type { CanonicalAnimation, HeroAppearance, HeroColors } from '@aethelore/shared';
+import {
+  GEAR_SET_PRESETS,
+  gearSetForAppearance,
+  type CanonicalAnimation,
+  type HeroAppearance,
+  type HeroColors,
+} from '@aethelore/shared';
 import { AtlasRecolorBaker, createHitFlashFilter, setHitFlashAmount } from './recolor-shader.js';
+import { HERO_PARTS } from './rigs/hero-parts.js';
+import { HERO_RIGS, modularRig } from './rigs/index.js';
+import { SkeletalHero } from './skeletal-hero.js';
+import type { RigData } from './skeleton.js';
 
-export type HeroSetKey = 'vanguard' | 'arcanist' | 'dreadlord';
+/** Key of the baked parts atlas, next to the gear set keys. */
+const MODULAR = 'modular';
+const MODULAR_HEIGHT = 186;
+const DEATH_SECONDS = 0.7;
+/** After this long a death may be ended by setBaseLoop (the hero respawned). */
+const DEATH_HOLD_SECONDS = 1.5;
 
 interface HdHeroSet {
+  /** The hero picture, or the atlas of its layers when it has a rig. */
   diffuse: Texture;
-  mask: Texture;
+  rig: RigData | undefined;
   baker: AtlasRecolorBaker;
   displayHeight: number;
 }
 
 export interface HeroAssetBundle {
-  sets: Record<HeroSetKey, HdHeroSet>;
+  /** Keyed by GearSetPreset.heroKey. */
+  sets: Record<string, HdHeroSet>;
+  /** Parts of the paper-doll items, or null where heroes still wear whole-set art. */
+  modular: HdHeroSet | null;
   baker: AtlasRecolorBaker;
   destroy: () => void;
 }
 
-export async function loadHeroAssetBundle(initialColors: HeroColors): Promise<HeroAssetBundle> {
-  const [vanDiff, vanMask, arcDiff, arcMask, drdDiff, drdMask] = await Promise.all([
-    Assets.load<Texture>('/assets/heroes/vanguard_diffuse.png'),
-    Assets.load<Texture>('/assets/heroes/vanguard_mask.png'),
-    Assets.load<Texture>('/assets/heroes/arcanist_diffuse.png'),
-    Assets.load<Texture>('/assets/heroes/arcanist_mask.png'),
-    Assets.load<Texture>('/assets/heroes/dreadlord_diffuse.png'),
-    Assets.load<Texture>('/assets/heroes/dreadlord_mask.png'),
+async function loadSet(heroKey: string, rig: RigData | undefined, displayHeight: number, colors: HeroColors): Promise<HdHeroSet> {
+  const [diffuse, mask] = await Promise.all([
+    Assets.load<Texture>(rig?.diffuse ?? `/assets/heroes/${heroKey}_diffuse.png`),
+    Assets.load<Texture>(rig?.mask ?? `/assets/heroes/${heroKey}_mask.png`),
   ]);
-  vanMask.source.scaleMode = 'nearest';
-  arcMask.source.scaleMode = 'nearest';
-  drdMask.source.scaleMode = 'nearest';
-
-  const vanBaker = new AtlasRecolorBaker(vanDiff, vanMask, initialColors);
-  const arcBaker = new AtlasRecolorBaker(arcDiff, arcMask, initialColors);
-  const drdBaker = new AtlasRecolorBaker(drdDiff, drdMask, initialColors);
-
-  return {
-    sets: {
-      vanguard: { diffuse: vanDiff, mask: vanMask, baker: vanBaker, displayHeight: 206 },
-      arcanist: { diffuse: arcDiff, mask: arcMask, baker: arcBaker, displayHeight: 214 },
-      dreadlord: { diffuse: drdDiff, mask: drdMask, baker: drdBaker, displayHeight: 234 },
-    },
-    baker: vanBaker,
-    destroy() {
-      vanBaker.destroy();
-      arcBaker.destroy();
-      drdBaker.destroy();
-    },
-  };
+  mask.source.scaleMode = 'nearest';
+  return { diffuse, rig, baker: new AtlasRecolorBaker(diffuse, mask, colors), displayHeight };
 }
 
-export function setKeyForAppearance(appearance: HeroAppearance): HeroSetKey {
-  if (
-    appearance.armorId.includes('dreadlord') ||
-    appearance.weaponId.includes('dreadlord') ||
-    appearance.capeId?.includes('dreadlord')
-  ) {
-    return 'dreadlord';
-  }
-  if (
-    appearance.armorId.includes('arcanist') ||
-    appearance.weaponId.includes('arcanist') ||
-    appearance.helmId?.includes('arcanist')
-  ) {
-    return 'arcanist';
-  }
-  return 'vanguard';
+/** `withParts` turns on mixing items; only /preview does until the pilot art is approved. */
+export async function loadHeroAssetBundle(initialColors: HeroColors, withParts = false): Promise<HeroAssetBundle> {
+  const [entries, modular] = await Promise.all([
+    Promise.all(
+      GEAR_SET_PRESETS.map(
+        async ({ heroKey, displayHeight }) =>
+          [heroKey, await loadSet(heroKey, HERO_RIGS[heroKey], displayHeight, initialColors)] as const,
+      ),
+    ),
+    withParts ? loadSet(MODULAR, HERO_PARTS, MODULAR_HEIGHT, initialColors) : null,
+  ]);
+  return {
+    sets: Object.fromEntries(entries),
+    modular,
+    baker: entries[0]![1].baker,
+    destroy() {
+      for (const [, set] of entries) set.baker.destroy();
+      modular?.baker.destroy();
+    },
+  };
 }
 
 export class SpinePaperDollRig {
@@ -91,9 +91,15 @@ export class SpinePaperDollRig {
   private readonly bundle: HeroAssetBundle;
   private readonly renderer: Renderer;
   private readonly hitFlashFilter;
-  private readonly textures: Record<HeroSetKey, RenderTexture>;
+  /** One baked picture per set this hero has worn, created on first use. */
+  private readonly baked = new Map<string, { texture: RenderTexture; colors: string }>();
+  private readonly skeletons = new Map<RigData, SkeletalHero>();
+  /** The skeleton of the current gear set, or null while the flat sprite is shown. */
+  private skeletal: SkeletalHero | null = null;
+  private readonly fadeFilter = new AlphaFilter();
+  /** Which filters the skeleton view carries; -1 forces them to be set again. */
+  private filterKey = -1;
 
-  private bakedColors: Record<HeroSetKey, string> = { vanguard: '', arcanist: '', dreadlord: '' };
   private currentBaseLoop: CanonicalAnimation = 'idle';
   private activeOneShot: CanonicalAnimation | null = null;
   private oneShotElapsed = 0;
@@ -116,35 +122,17 @@ export class SpinePaperDollRig {
     this.renderer = renderer;
     this.root = new Container();
 
-    this.shadowGfx = new Graphics()
-      .ellipse(0, 2, 46, 14)
-      .fill({ color: 0x090612, alpha: 0.48 });
+    this.shadowGfx = new Graphics();
+    // Stacked ellipses give the soft edge without a blur filter.
+    for (const k of [1.15, 1, 0.85, 0.7]) this.shadowGfx.ellipse(0, 2, 46 * k, 11 * k).fill({ color: 0x090612, alpha: 0.18 });
     this.root.addChild(this.shadowGfx);
 
     this.auraRing = new Graphics();
     this.auraRing.blendMode = 'add';
     this.root.addChild(this.auraRing);
 
-    this.textures = {
-      vanguard: RenderTexture.create({
-        width: bundle.sets.vanguard.diffuse.width,
-        height: bundle.sets.vanguard.diffuse.height,
-        resolution: 1,
-      }),
-      arcanist: RenderTexture.create({
-        width: bundle.sets.arcanist.diffuse.width,
-        height: bundle.sets.arcanist.diffuse.height,
-        resolution: 1,
-      }),
-      dreadlord: RenderTexture.create({
-        width: bundle.sets.dreadlord.diffuse.width,
-        height: bundle.sets.dreadlord.diffuse.height,
-        resolution: 1,
-      }),
-    };
-
     this.spritePivot = new Container();
-    this.heroSprite = new Sprite(this.textures.vanguard);
+    this.heroSprite = new Sprite();
     this.heroSprite.anchor.set(0.5, 0.96);
     this.spritePivot.addChild(this.heroSprite);
     this.root.addChild(this.spritePivot);
@@ -176,18 +164,48 @@ export class SpinePaperDollRig {
     return this.facing;
   }
 
+  setName(name: string): void {
+    this.nameplate.text = name;
+  }
+
   applyAppearance(appearance: HeroAppearance): number {
-    const nextSet = setKeyForAppearance(appearance);
-    const setMeta = this.bundle.sets[nextSet];
+    const outfit = this.bundle.modular && modularRig(appearance);
+    // shortcut: each hero bakes the atlas of all parts, load and bake per item once there are more than the pilot's 8.
+    const heroKey = outfit ? MODULAR : gearSetForAppearance(appearance).heroKey;
+    const setMeta = outfit ? this.bundle.modular! : this.bundle.sets[heroKey]!;
+    const rig = outfit ?? setMeta.rig;
     const cKey = JSON.stringify(appearance.colors);
 
-    if (this.bakedColors[nextSet] !== cKey) {
-      this.bakedColors[nextSet] = cKey;
-      this.lastBakeMs = setMeta.baker.bake(this.renderer, appearance.colors, this.textures[nextSet]);
+    let baked = this.baked.get(heroKey);
+    if (!baked) {
+      const { width, height } = setMeta.diffuse;
+      baked = { texture: RenderTexture.create({ width, height, resolution: 1 }), colors: '' };
+      this.baked.set(heroKey, baked);
+    }
+    if (baked.colors !== cKey) {
+      baked.colors = cKey;
+      this.lastBakeMs = setMeta.baker.bake(this.renderer, appearance.colors, baked.texture);
     }
 
-    this.heroSprite.texture = this.textures[nextSet];
-    const baseFit = setMeta.displayHeight / Math.max(1, setMeta.diffuse.height);
+    let skeletal: SkeletalHero | null = null;
+    if (rig) {
+      skeletal = this.skeletons.get(rig) ?? null;
+      if (!skeletal) {
+        skeletal = new SkeletalHero(rig, baked.texture);
+        this.skeletons.set(rig, skeletal);
+      }
+    }
+    if (skeletal !== this.skeletal) {
+      if (this.skeletal) this.spritePivot.removeChild(this.skeletal.view);
+      if (skeletal) this.spritePivot.addChild(skeletal.view);
+      this.skeletal = skeletal;
+      this.filterKey = -1;
+      this.heroSprite.visible = !skeletal;
+      this.spritePivot.position.set(0, 0);
+      this.spritePivot.rotation = 0;
+    }
+    if (!skeletal) this.heroSprite.texture = baked.texture;
+    const baseFit = setMeta.displayHeight / Math.max(1, rig?.height ?? setMeta.diffuse.height);
     this.bodyScaleX = baseFit * (appearance.bodyType === 'B' ? 0.93 : 1.0);
     this.bodyScaleY = baseFit * (appearance.bodyType === 'B' ? 0.96 : 1.0);
     this.nameplate.position.set(0, -(setMeta.displayHeight + 10));
@@ -195,7 +213,7 @@ export class SpinePaperDollRig {
     const accHex = Number.parseInt(appearance.colors.acc.replace('#', ''), 16) || 0x4ce8ff;
     this.auraRing.clear();
     this.auraRing
-      .ellipse(0, 2, nextSet === 'dreadlord' ? 58 : 48, 16)
+      .ellipse(0, 2, setMeta.displayHeight > 220 ? 58 : 48, 16)
       .stroke({ width: 2.5, color: accHex, alpha: 0.44 });
 
     return this.lastBakeMs;
@@ -203,6 +221,10 @@ export class SpinePaperDollRig {
 
   setBaseLoop(anim: CanonicalAnimation): void {
     this.currentBaseLoop = anim;
+    // The scenes stop calling this while a player is dead, so a later call means they are up again.
+    if (this.activeOneShot === 'death' && this.oneShotElapsed >= DEATH_HOLD_SECONDS) {
+      this.activeOneShot = null;
+    }
   }
 
   playAnimation(anim: CanonicalAnimation, loop: boolean): void {
@@ -232,13 +254,14 @@ export class SpinePaperDollRig {
   triggerHitFlash(): void {
     this.hitFlash = 1;
     this.heroSprite.filters = [this.hitFlashFilter];
+    this.filterKey = -1;
     setHitFlashAmount(this.hitFlashFilter, 1);
   }
 
   update(dt: number, freezeAnim = false): void {
     if (!freezeAnim) {
       this.loopTime += dt;
-      if (this.activeOneShot && this.activeOneShot !== 'death') {
+      if (this.activeOneShot) {
         this.oneShotElapsed += dt;
         if (this.oneShotElapsed >= this.oneShotDuration) {
           this.activeOneShot = null;
@@ -248,6 +271,11 @@ export class SpinePaperDollRig {
 
     const t = this.loopTime;
     const anim = this.activeOneShot ?? this.currentBaseLoop;
+    if (this.skeletal) {
+      this.updateSkeletal(this.skeletal, anim, freezeAnim ? 0 : dt);
+      this.updateEffects(dt, t);
+      return;
+    }
     let ox = 0, oy = 0, rot = 0, sx = 1, sy = 1;
 
     if (anim === 'idle') {
@@ -320,6 +348,36 @@ export class SpinePaperDollRig {
     this.spritePivot.position.set(ox * this.facing, oy);
     this.spritePivot.rotation = rot * this.facing;
     this.heroSprite.scale.set(this.facing * this.bodyScaleX * sx, this.bodyScaleY * sy);
+    this.updateEffects(dt, t);
+  }
+
+  private updateSkeletal(skeletal: SkeletalHero, anim: CanonicalAnimation, dt: number): void {
+    const dead = anim === 'death';
+    skeletal.update(
+      anim,
+      this.oneShotElapsed,
+      dead ? DEATH_SECONDS : Math.max(0.01, this.oneShotDuration),
+      dt,
+      this.root.x,
+      this.root.y,
+      this.facing,
+      this.bodyScaleY,
+    );
+    const view = skeletal.view;
+    view.scale.set(this.facing * this.bodyScaleX, this.bodyScaleY);
+
+    // The corpse fades as one picture: per-layer alpha would show the parts through each other.
+    const alpha = dead ? Math.max(0.5, 1 - (this.oneShotElapsed / DEATH_SECONDS) * 0.5) : 1;
+    this.fadeFilter.alpha = alpha;
+    const flashing = this.hitFlash > 0;
+    const key = (flashing ? 1 : 0) + (alpha < 1 ? 2 : 0);
+    if (key !== this.filterKey) {
+      this.filterKey = key;
+      view.filters = [...(flashing ? [this.hitFlashFilter] : []), ...(alpha < 1 ? [this.fadeFilter] : [])];
+    }
+  }
+
+  private updateEffects(dt: number, t: number): void {
     this.auraRing.alpha = 0.72 + Math.sin(t * 3.5) * 0.22;
 
     if (this.hitFlash > 0) {
@@ -336,8 +394,11 @@ export class SpinePaperDollRig {
   destroy(): void {
     this.root.destroy({ children: true });
     this.hitFlashFilter.destroy();
-    this.textures.vanguard.destroy(true);
-    this.textures.arcanist.destroy(true);
-    this.textures.dreadlord.destroy(true);
+    this.fadeFilter.destroy();
+    for (const skeletal of this.skeletons.values()) {
+      // Views of sets not being worn are detached, so the root did not destroy them.
+      if (!skeletal.view.destroyed) skeletal.view.destroy();
+    }
+    for (const { texture } of this.baked.values()) texture.destroy(true);
   }
 }
