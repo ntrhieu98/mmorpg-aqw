@@ -8,6 +8,10 @@ import {
   solveLeg, updateWorld, type CompiledClip, type Leg, type RigData, type Skeleton, type SkinnedMesh,
 } from './skeleton.js';
 
+/** `guard` is the stance held during a fight; only the painted hero's clips have it so far. */
+export type HeroMotion = CanonicalAnimation | 'guard';
+type HeroClips = Readonly<Record<CanonicalAnimation, ClipData> & Partial<Record<'guard', ClipData>>>;
+
 const FADE_INTO_ONE_SHOT = 0.08;
 const FADE_INTO_LOOP = 0.13;
 const SPRING_STEP = 1 / 120;
@@ -33,7 +37,7 @@ export class SkeletalHero {
   private readonly pose: Float32Array;
   private readonly bone: { torso: number; head: number; hair: number; capeA: number; capeB: number; capeC: number };
 
-  private anim: CanonicalAnimation | null = null;
+  private anim: HeroMotion | null = null;
   private lastElapsed = 0;
   private fade = 0;
   private fadeTime = 0;
@@ -49,7 +53,7 @@ export class SkeletalHero {
   /** Cape (two chained springs) and hair: angle in degrees and angular velocity. */
   private readonly spring = new Float32Array(6);
 
-  constructor(rig: RigData, texture: Texture, private readonly motions: Readonly<Record<CanonicalAnimation, ClipData>> = HUMANOID_CLIPS) {
+  constructor(rig: RigData, texture: Texture, private readonly motions: HeroClips = HUMANOID_CLIPS) {
     const skeleton = createSkeleton(rig);
     const mesh = buildMesh(rig, skeleton);
     const uvs = mesh.atlas.map((v, i) => v / (i % 2 === 0 ? texture.width : texture.height));
@@ -87,7 +91,7 @@ export class SkeletalHero {
    * x, y: the hero's position on the stage; scale: stage pixels per picture pixel.
    */
   update(
-    anim: CanonicalAnimation,
+    anim: HeroMotion,
     elapsed: number,
     duration: number,
     dt: number,
@@ -96,7 +100,7 @@ export class SkeletalHero {
     facing: 1 | -1,
     scale: number,
   ): void {
-    const data = this.motions[anim];
+    const data = this.motions[anim]!;
     const loops = data.period !== undefined || data.gait !== undefined;
     if (anim !== this.anim || (!loops && elapsed < this.lastElapsed)) {
       this.from.set(this.blended);

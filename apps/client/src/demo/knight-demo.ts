@@ -1,11 +1,11 @@
 // The /demo scene: painted heroes dressed from separate item files, every motion, in a deep plaza.
 import { Application, Assets, Container, Graphics, Rectangle, Sprite, Text, Texture } from 'pixi.js';
-import { BASE_GCD_MS, CITADEL_HUB_SQUARE_CELL, CLASSES, type CanonicalAnimation, type HeroColors } from '@aethelore/shared';
+import { BASE_GCD_MS, CITADEL_HUB_SQUARE_CELL, CLASSES, type HeroColors } from '@aethelore/shared';
 import { VfxEngine } from '../engine/vfx-engine.js';
 import { Wardrobe, type Outfit } from '../spine/wardrobe.js';
 import { PAINT_COLORS } from '../spine/recolor-shader.js';
-import { SkeletalHero } from '../spine/skeletal-hero.js';
-import { HEAD_SIZE, KNIGHT_CLIPS } from './knight-clips.js';
+import { SkeletalHero, type HeroMotion } from '../spine/skeletal-hero.js';
+import { FIGHT_MOTIONS, HEAD_SIZE, KNIGHT_CLIPS } from './knight-clips.js';
 
 const [VIEW_W, VIEW_H] = [1280, 720];
 /** Ground the heroes can walk on, and their size at its far and near edge: about 23% of the view, as in AQW. */
@@ -25,8 +25,10 @@ const REACH = 165;
 /** Shared by every skill but the attack, which runs on its own clock, as on the server. */
 const GCD_SECONDS = BASE_GCD_MS / 1000;
 const PARTNER_HP = 4200;
+/** How long the guard is held after the last blow given or taken. */
+const GUARD_SECONDS = 4;
 
-const DURATION: Partial<Record<CanonicalAnimation, number>> = {
+const DURATION: Partial<Record<HeroMotion, number>> = {
   auto_attack_1: 0.42, auto_attack_2: 0.42, heavy_slam: 1, cast_spell: 0.3, hit_react: 0.42, death: 1.1, emote_wave: 1.8,
 };
 
@@ -47,10 +49,11 @@ class Fighter {
   readonly root = new Container();
   hero!: SkeletalHero;
   outfit!: Outfit;
-  anim: CanonicalAnimation = 'idle';
+  anim: HeroMotion = 'idle';
   elapsed = 0;
   facing: 1 | -1 = 1;
   hp = PARTNER_HP;
+  private guard = 0;
   private flash = 0;
   private readonly label: Text;
   private readonly shadow = new Graphics().ellipse(0, -10, 74, 15).fill({ color: 0x1c1024, alpha: 0.2 }).ellipse(0, -10, 54, 10).fill({ color: 0x1c1024, alpha: 0.28 });
@@ -86,14 +89,20 @@ class Fighter {
     return DURATION[this.anim] !== undefined && (this.anim === 'death' || this.elapsed < DURATION[this.anim]!);
   }
 
-  play(anim: CanonicalAnimation): void {
+  play(anim: HeroMotion): void {
+    this.guard = anim === 'guard' || FIGHT_MOTIONS.has(anim) ? GUARD_SECONDS : 0;
     this.anim = anim;
     this.elapsed = 0;
   }
 
   /** Loops never interrupt a one-shot. */
-  loop(anim: CanonicalAnimation): void {
+  loop(anim: HeroMotion): void {
     if (!this.busy) this.anim = anim;
+  }
+
+  /** Stands in guard during a fight, in the base pose otherwise. */
+  rest(): void {
+    this.loop(this.guard > 0 ? 'guard' : 'idle');
   }
 
   hurt(): void {
@@ -102,6 +111,7 @@ class Fighter {
 
   update(dt: number): void {
     this.elapsed += dt;
+    this.guard -= dt;
     this.flash = Math.max(0, this.flash - dt);
     this.hero.update(this.anim, this.elapsed, DURATION[this.anim] ?? 1, dt, this.x, this.y, this.facing, this.scale);
     this.hero.view.tint = this.flash > 0 ? 0xffb4a4 : 0xffffff;
@@ -198,6 +208,7 @@ export class KnightDemo {
       const step = this.vfx.hitStopRemaining > 0 ? 0 : dt;
       this.time += dt;
       this.move(step);
+      this.partner.rest();
       this.hero.update(step);
       this.partner.update(step);
 
@@ -241,7 +252,7 @@ export class KnightDemo {
   }
 
   /** Plays a motion on its own, for inspection. */
-  show(anim: CanonicalAnimation): void {
+  show(anim: HeroMotion): void {
     if (!this.ready) return;
     this.attacking = false;
     this.queued = null;
@@ -281,7 +292,7 @@ export class KnightDemo {
     }
     this.goal = null;
     // Emotes and inspected loops keep playing until the knight moves.
-    if (hero.anim !== 'emote_dance') hero.loop('idle');
+    if (hero.anim !== 'emote_dance') hero.rest();
     if (this.attacking && partner.anim !== 'death') this.cast(0);
   }
 

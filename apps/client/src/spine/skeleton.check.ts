@@ -2,7 +2,7 @@
 //   esbuild src/spine/skeleton.check.ts --bundle --format=esm | node --input-type=module
 import { HUMANOID_CLIPS } from './humanoid-animations.js';
 import { GEAR_SET_PRESETS } from '@aethelore/shared';
-import { KNIGHT_CLIPS } from '../demo/knight-clips.js';
+import { FIGHT_MOTIONS, KNIGHT_CLIPS } from '../demo/knight-clips.js';
 import armor from '../../public/assets/demo/items/armor_dawnguard.json';
 import body from '../../public/assets/demo/items/body_hero.json';
 import sword from '../../public/assets/demo/items/weapon_dawnblade.json';
@@ -91,6 +91,21 @@ for (const rig of [VANGUARD_RIG, modularRig(look)!, painted]) {
       check(Number.isInteger(track.channel), `channel in ${name}`);
       check(track.keys.every((k, i) => i === 0 || k[0] > track.keys[i - 1]![0]), `key order in ${name}`);
     }
+  }
+}
+
+// One-shots start and end in the pose that is held around them, so no blow snaps or dips through another pose.
+{
+  const s = createSkeleton(painted);
+  const at = (name: keyof typeof KNIGHT_CLIPS, p: number): Float32Array => {
+    const out = new Float32Array(s.names.length * STRIDE);
+    sampleClip(compileClip(s, KNIGHT_CLIPS[name].tracks), p, out);
+    return out;
+  };
+  const guard = at('guard', 0);
+  const cape = [s.names.indexOf('capeB'), s.names.indexOf('capeC')];
+  for (const name of FIGHT_MOTIONS) for (const p of [0, 1]) {
+    at(name, p).forEach((v, i) => check(cape.includes(Math.floor(i / STRIDE)) || near(v, guard[i]!), `${name} in guard at ${p}, ${s.names[Math.floor(i / STRIDE)]}`));
   }
 }
 

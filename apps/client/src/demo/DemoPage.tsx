@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import type { CanonicalAnimation, HeroColors } from '@aethelore/shared';
+import type { HeroColors } from '@aethelore/shared';
 import { PAINT_COLORS } from '../spine/recolor-shader.js';
+import type { HeroMotion } from '../spine/skeletal-hero.js';
 import { KnightDemo, SKILLS } from './knight-demo.js';
 
-const MOTIONS: ReadonlyArray<readonly [CanonicalAnimation, string]> = [
+const MOTIONS: ReadonlyArray<readonly [HeroMotion, string]> = [
   ['auto_attack_1', 'Overhead cut'], ['auto_attack_2', 'Rising cut'], ['heavy_slam', 'Leap slam'], ['cast_spell', 'Raise sword'],
-  ['dodge_back', 'Dodge'], ['hit_react', 'Hurt'], ['death', 'Defeat'], ['emote_wave', 'Salute'], ['emote_dance', 'Dance'], ['idle', 'Idle'],
+  ['dodge_back', 'Dodge'], ['hit_react', 'Hurt'], ['death', 'Defeat'], ['emote_wave', 'Salute'], ['emote_dance', 'Dance'], ['guard', 'Fight stance'], ['idle', 'Idle'],
 ];
 const WEAPONS = [['weapon_dawnblade', 'Dawnblade'], ['weapon_voidfang', 'Voidfang']] as const;
 const COLORS: ReadonlyArray<readonly [keyof HeroColors, string]> = [['hair', 'Hair'], ['skin', 'Skin'], ['eye', 'Eyes'], ['base', 'Armor'], ['trim', 'Trim'], ['acc', 'Accent']];

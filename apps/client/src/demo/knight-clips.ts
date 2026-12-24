@@ -1,6 +1,6 @@
 // Motions tuned for the painted knight, whose sword rests low in front of the body.
-import type { CanonicalAnimation } from '@aethelore/shared';
 import { HUMANOID_CLIPS, type ClipData } from '../spine/humanoid-animations.js';
+import type { HeroMotion } from '../spine/skeletal-hero.js';
 import type { Key } from '../spine/skeleton.js';
 
 const SHORTEN: readonly Key[] = [[0, 0], [0.02, -0.55], [0.067, -0.45], [0.12, 0], [0.2, 0], [0.245, -0.5], [0.277, -0.55], [0.3, 0], [1, 0]];
@@ -13,16 +13,28 @@ const STANCE: Readonly<Record<string, number>> = {
   'upperArmL.r': 14, 'forearmL.r': 1, 'sword.r': -39, 'shieldArm.r': -9, 'forearmR.r': 33, 'capeA.r': -16,
   'hips.y': -3.5, 'footL.x': 20, 'footR.x': 35,
 };
-const around = (track: string, by: number): Key[] => [[0, STANCE[track]!], [0.55, STANCE[track]! + by], [1, STANCE[track]!]];
+/** Held between blows, as in the AQW fight measured below: feet wide, knees bent, weapon up and forward. Angles read by eye. */
+const GUARD: Readonly<Record<string, number>> = {
+  'upperArmL.r': -14, 'forearmL.r': -58, 'sword.r': -26, 'shieldArm.r': -30, 'forearmR.r': -22, 'capeA.r': -10,
+  'hips.y': 24, 'footL.x': -46, 'footR.x': 62, 'torso.r': 3, 'head.r': -3, 'coat.r': 10,
+};
+/** The motions of a fight: they return to the guard, all others to the base pose. */
+export const FIGHT_MOTIONS: ReadonlySet<HeroMotion> = new Set<HeroMotion>(['auto_attack_1', 'auto_attack_2', 'heavy_slam', 'cast_spell', 'hit_react']);
 
-/** One-shots are keyed from zero: this makes them leave the stance, and return to it where they end at zero. */
-const fromStance = (clip: ClipData): ClipData => ({
+const around = (track: string, by: number, pose = STANCE): Key[] => [[0, pose[track]!], [0.55, pose[track]! + by], [1, pose[track]!]];
+
+/** One-shots are keyed from zero: this makes them leave the given pose, and return to it where they end at zero. */
+const fromPose = (pose: typeof STANCE, clip: ClipData): ClipData => ({
   ...clip,
   tracks: Object.fromEntries(Object.entries(clip.tracks).map(([name, keys]) => {
-    const rest = STANCE[name];
+    const rest = pose[name];
     return [name, rest === undefined ? keys : keys.map((k, i): Key => (
       k[1] === 0 && (i === 0 || i === keys.length - 1) ? [k[0], rest, k[2]] : k))];
   })),
+});
+/** What a fight motion does not move stays in the guard. */
+const fromGuard = (clip: ClipData): ClipData => fromPose(GUARD, {
+  ...clip, tracks: { ...Object.fromEntries(Object.entries(GUARD).map(([name, v]) => [name, [[0, v]] as Key[]])), ...clip.tracks },
 });
 
 /** Half a cycle later; the keys must include one at 0.5. */
@@ -42,7 +54,7 @@ const feet = (path: readonly Key[], roll: readonly Key[], rise: readonly Key[]):
   'footL.y': rise, 'footR.y': halfLater(rise).map(([t, v, ease]): Key => [t, v * FAR_LEG, ease]),
 });
 
-const CLIPS: Readonly<Record<CanonicalAnimation, ClipData>> = {
+const CLIPS: Readonly<Record<HeroMotion, ClipData>> = {
   ...HUMANOID_CLIPS,
   // The base pose, breathing from the chest: the hips stay put, as sinking them even slightly bends the knees.
   idle: {
@@ -64,6 +76,19 @@ const CLIPS: Readonly<Record<CanonicalAnimation, ClipData>> = {
       'capeB.r': [[0, -5], [0.3, -10], [0.75, -2], [1, -5]],
       'capeC.r': [[0, 2], [0.4, -9], [0.85, 5], [1, 2]],
       'hair.r': [[0, -1.5], [0.5, 2.5], [1, -1.5]],
+    },
+  },
+  guard: {
+    period: 1.6,
+    tracks: {
+      ...Object.fromEntries(Object.keys(GUARD).map((name) => [name, around(name, 0, GUARD)])),
+      'hips.y': around('hips.y', 4, GUARD),
+      'torso.r': around('torso.r', 1.5, GUARD),
+      'upperArmL.r': around('upperArmL.r', 3, GUARD),
+      'sword.r': around('sword.r', -3, GUARD),
+      'forearmR.r': around('forearmR.r', -4, GUARD),
+      'capeB.r': [[0, -5], [0.4, -9], [1, -5]],
+      'capeC.r': [[0, 2], [0.5, -6], [1, 2]],
     },
   },
   // Near leg and near arm are opposed, and so are the far ones: at 0 the near heel lands in front, sword arm back.
@@ -232,5 +257,5 @@ const CLIPS: Readonly<Record<CanonicalAnimation, ClipData>> = {
 };
 
 export const KNIGHT_CLIPS = Object.fromEntries(
-  Object.entries(CLIPS).map(([name, clip]) => [name, clip.period || clip.gait ? clip : fromStance(clip)]),
-) as Readonly<Record<CanonicalAnimation, ClipData>>;
+  Object.entries(CLIPS).map(([name, clip]) => [name, clip.period || clip.gait ? clip : FIGHT_MOTIONS.has(name as HeroMotion) ? fromGuard(clip) : fromPose(STANCE, clip)]),
+) as Readonly<Record<HeroMotion, ClipData>>;

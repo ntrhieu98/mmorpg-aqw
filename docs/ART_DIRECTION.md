@@ -51,7 +51,9 @@ One universal rigged skeleton (`hero_base.skel` / `.json`) shared across Body Ty
 - **IK Constraints:** Foot plant IK on `leg_front` / `leg_back` during `idle`, `cast_spell`, and `heavy_slam` so feet stay anchored on the walkmesh without sliding.
 
 ### 2.3 Canonical 12 Animations (60 FPS, Cross-Fade Mix Matrix)
-**Base pose (painted heroes):** standing upright, legs nearly straight, far arm down, weapon hand in front of the near hip, blade tilted about 16° below horizontal, as in AQW. Every one-shot leaves this pose and returns to it (`STANCE` in `apps/client/src/demo/knight-clips.ts`). New weapons are cut so that they show this tilt in the hand.
+**Base pose (painted heroes):** standing upright, legs nearly straight, far arm down, weapon hand in front of the near hip, blade tilted about 16° below horizontal, as in AQW. One-shots outside a fight leave this pose and return to it (`STANCE` in `apps/client/src/demo/knight-clips.ts`). New weapons are cut so that they show this tilt in the hand.
+
+**Fight stance (painted heroes):** feet wide, knees bent, weapon up and forward, as in AQW. Attacks, casts and hits return to it (`GUARD` in the same file), and it is held for 4 s after the last blow. The 4 s are our own guess. Each weapon hold needs its own fight stance.
 
 **Shared motions (decided 2026-12-25):**
 - Stance and run are locked only after a second armor and a staff fit without a change to the skeleton.
