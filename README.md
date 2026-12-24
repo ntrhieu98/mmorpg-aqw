@@ -20,11 +20,17 @@ Starts both **Colyseus 0.18 server** (`http://127.0.0.1:2567`) and **Vite + Pixi
 ### Option B — Full Stack with PostgreSQL 16 & Redis 7
 ```bash
 docker compose up -d
+AUTH_SECRET="<your secret>" \
 DATABASE_URL="postgres://aethelore:aethelore_dev_password@127.0.0.1:5432/aethelore" \
 REDIS_URL="redis://127.0.0.1:6379" \
 pnpm dev
 ```
 *(Tables are bootstrapped automatically on first server start via `DrizzlePgRepository.ensureSchema()`.)*
+
+`AUTH_SECRET` signs the sign-in tokens. The server does not start without it when `DATABASE_URL` is set or `NODE_ENV=production`. Generate one with `openssl rand -hex 32` and keep the same value between restarts, otherwise players have to sign in again and guests without a password lose their character.
+
+### Tests
+`pnpm test` runs the database suite against the in-memory repository. Set `TEST_DATABASE_URL` to a disposable PostgreSQL database to run it there too.
 
 ### Useful URLs
 | Endpoint | Purpose |
@@ -47,7 +53,7 @@ pnpm dev
   - `/join <map>` (public auto-overflow `-1`, `-2`) or `/join <map>-9999` (private solo/party instance)
   - `/goto <playerName>` · `/house`
   - `/w <player> <msg>` · `/p <msg>` · `/g <msg>`
-  - `/dance` · `/wave` · `/grantgems 500` *(demo test currency grant)*
+  - `/dance` · `/wave` · `/grantgems 500` *(test currency grant; only when the server runs with `ENABLE_DEV_COMMANDS=true`)*
 
 ---
 

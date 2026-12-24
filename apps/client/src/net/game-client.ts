@@ -1,5 +1,5 @@
 import { Client as ColyseusClient, type Room } from '@colyseus/sdk';
-import type { ClientIntent, HeroAppearance } from '@aethelore/shared';
+import { WORLD_MAPS, levelRequiredMessage, npcHasDialogue, type ClientIntent, type HeroAppearance, type SocialSyncPayload, type ChatMessagePayload } from '@aethelore/shared';
 import {
   useGameStore,
   type InspectResultData,
@@ -22,13 +22,14 @@ export interface CombatEventPayload {
   label?: string;
 }
 
+/** Sent by the server's ZoneRoom when the same character joins somewhere else. */
+const CLOSE_CODE_SESSION_REPLACED = 4100;
+
 type CombatListener = (ev: CombatEventPayload) => void;
 
 function defaultServerBase(): string {
   const envUrl = (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_SERVER_URL;
   if (envUrl) return envUrl.replace(/\/$/, '');
-  const queryUrl = new URLSearchParams(window.location.search).get('server');
-  if (queryUrl) return queryUrl.replace(/\/$/, '');
   const proto = window.location.protocol === 'https:' ? 'https:' : 'http:';
   const host = window.location.hostname || '127.0.0.1';
   return `${proto}//${host}:2567`;
@@ -53,10 +54,27 @@ function extractAuras(mapLike: any): SyncedAura[] {
   return out;
 }
 
+/** Where the player goes on a retry or a page reload: the room they are in, or the map they could not get into. */
+interface ReturnPoint {
+  target: string;
+  targetCell?: string;
+  targetPad?: string;
+}
+
+/** The place saved before the page was loaded, unless the player just opened a ?join= link to go somewhere else. */
+function loadReturnPoint(): ReturnPoint | null {
+  const target = sessionStorage.getItem('aethelore_return_target');
+  if (!target) return null;
+  const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+  if (new URLSearchParams(window.location.search).has('join') && nav?.type !== 'reload') return null;
+  return { target, targetCell: sessionStorage.getItem('aethelore_return_cell') ?? undefined };
+}
+
 class GameNetworkClient {
   private room: Room | null = null;
   private readonly combatListeners = new Set<CombatListener>();
   private joining = false;
+  private returnPoint: ReturnPoint | null = null;
 
   get serverUrl(): string {
     return defaultServerBase();
@@ -89,8 +107,11 @@ class GameNetworkClient {
           accountId = me.account.id;
           username = me.account.username;
           isGuest = me.account.isGuest;
-        } else {
+        } else if (meRes.status === 401 || meRes.status === 404) {
           token = null;
+        } else {
+          // Starting over as a new guest would lose this character, so keep the token and let the player retry
+          throw new Error(`Game server returned ${meRes.status}`);
         }
       }
 
@@ -115,6 +136,11 @@ class GameNetworkClient {
       useGameStore.setState({ token, accountId, username, isGuest });
       this.joining = false;
 
+      this.returnPoint ??= loadReturnPoint();
+      if (this.returnPoint) {
+        await this.joinZone(this.returnPoint.target, this.returnPoint);
+        return;
+      }
       const urlMap = new URLSearchParams(window.location.search).get('join');
       await this.joinZone(urlMap || initialTarget);
     } catch (err) {
@@ -124,6 +150,14 @@ class GameNetworkClient {
         errorText: err instanceof Error ? err.message : 'Unable to connect to game server',
       });
     }
+  }
+
+  private setReturnPoint(point: ReturnPoint | null): void {
+    this.returnPoint = point;
+    if (point) sessionStorage.setItem('aethelore_return_target', point.target);
+    else sessionStorage.removeItem('aethelore_return_target');
+    if (point?.targetCell) sessionStorage.setItem('aethelore_return_cell', point.targetCell);
+    else sessionStorage.removeItem('aethelore_return_cell');
   }
 
   private persistSession(token: string, accountId: string, username: string | null, isGuest: boolean): void {
@@ -169,8 +203,13 @@ class GameNetworkClient {
       username: data.account.username,
       isGuest: false,
     });
+    // Otherwise a failed join would keep playing the previous character under the new account's name
+    this.disconnect();
+    useGameStore.setState({ social: null, whisperTo: null });
     await this.joinZone(useGameStore.getState().instanceKey || 'citadel-hub');
-    useGameStore.getState().showToast(`Signed in as ${data.account.username}`, 'gold');
+    if (useGameStore.getState().status === 'connected') {
+      useGameStore.getState().showToast(`Signed in as ${data.account.username}`, 'gold');
+    }
   }
 
   async joinZone(target: string, extra?: { targetCell?: string; targetPad?: string }): Promise<void> {
@@ -178,21 +217,19 @@ class GameNetworkClient {
     if (!token) return;
 
     useGameStore.setState({ status: 'connecting', errorText: null });
-    const res = await fetch(`${this.serverUrl}/api/rooms/resolve`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ target }),
-    });
-    const resolved = (await res.json()) as {
-      mapId?: string;
-      roomNumber?: number;
-      instanceKey?: string;
-      isPrivate?: boolean;
-      error?: string;
-    };
-    if (!res.ok || !resolved.mapId || !resolved.instanceKey) {
-      useGameStore.getState().showToast(resolved.error || `Unknown zone: ${target}`, 'error');
-      useGameStore.setState({ status: this.room ? 'connected' : 'error' });
+    let resolved: { mapId?: string; roomNumber?: number; instanceKey?: string; isPrivate?: boolean; error?: string };
+    try {
+      const res = await fetch(`${this.serverUrl}/api/rooms/resolve`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ target }),
+      });
+      // The map is gone, for example after an update: do not send the player back to it forever
+      if (res.status === 404 && target === this.returnPoint?.target) this.setReturnPoint(null);
+      resolved = await res.json();
+      if (!res.ok || !resolved.mapId || !resolved.instanceKey) throw new Error(resolved.error || `Unknown zone: ${target}`);
+    } catch (err) {
+      this.showJoinFailure(err);
       return;
     }
 
@@ -206,6 +243,17 @@ class GameNetworkClient {
     });
   }
 
+  /** Keeps playing in the current room if there still is one; otherwise shows the screen with the retry button. */
+  private showJoinFailure(err: unknown): void {
+    const errorText = err instanceof Error && err.message ? err.message : 'Unable to join the zone';
+    if (this.room) {
+      useGameStore.setState({ status: 'connected' });
+      useGameStore.getState().showToast(errorText, 'error');
+    } else {
+      useGameStore.setState({ status: 'error', errorText });
+    }
+  }
+
   async connectToResolvedRoom(target: {
     mapId: string;
     roomNumber: number;
@@ -217,22 +265,42 @@ class GameNetworkClient {
     const token = useGameStore.getState().token;
     if (!token) return;
 
+    const minLevel = WORLD_MAPS[target.mapId]?.minLevel ?? 1;
+    // The server refuses the join too, but by then the player has already left their room
+    if (this.room && (useGameStore.getState().privateData?.level ?? minLevel) < minLevel) {
+      this.showJoinFailure(new Error(levelRequiredMessage(minLevel)));
+      return;
+    }
+
+    useGameStore.setState({ status: 'connecting', errorText: null });
     if (this.room) {
       const prev = this.room;
       this.room = null;
       await prev.leave().catch(() => {});
     }
 
-    const sdk = new ColyseusClient(toWsUrl(this.serverUrl));
-    const room = await sdk.joinOrCreate('zone', {
-      token,
-      mapId: target.mapId,
-      instanceKey: target.instanceKey,
-      roomNumber: target.roomNumber,
-      isPrivate: target.isPrivate,
-      targetCell: target.targetCell,
-      targetPad: target.targetPad,
-    });
+    let room: Room;
+    try {
+      room = await new ColyseusClient(toWsUrl(this.serverUrl)).joinOrCreate('zone', {
+        token,
+        mapId: target.mapId,
+        instanceKey: target.instanceKey,
+        roomNumber: target.roomNumber,
+        targetCell: target.targetCell,
+        targetPad: target.targetPad,
+      });
+    } catch (err) {
+      if (err instanceof Error && err.message === levelRequiredMessage(minLevel)) {
+        // Every retry would be refused as well
+        this.setReturnPoint({ target: 'citadel-hub' });
+      } else {
+        // By map, not by room: a full private room would refuse every retry
+        this.setReturnPoint({ target: target.mapId, targetCell: target.targetCell, targetPad: target.targetPad });
+      }
+      this.showJoinFailure(err);
+      return;
+    }
+    this.setReturnPoint({ target: target.instanceKey, targetCell: target.targetCell });
     this.room = room;
 
     useGameStore.setState({
@@ -245,6 +313,7 @@ class GameNetworkClient {
       players: {},
       monsters: {},
       telegraphs: {},
+      npcDialog: null,
     });
 
     room.onStateChange((state: any) => {
@@ -271,7 +340,13 @@ class GameNetworkClient {
             eye: p.appearance?.colorEye || '#38bdf8',
           },
         };
-        if (sid === room.sessionId && p.cellId) myCellId = p.cellId;
+        if (sid === room.sessionId && p.cellId) {
+          myCellId = p.cellId;
+          // A late update from a room the player has left must not replace the new place
+          if (this.room === room && this.returnPoint?.targetCell !== p.cellId) {
+            this.setReturnPoint({ target: target.instanceKey, targetCell: p.cellId });
+          }
+        }
         players[sid] = {
           sessionId: sid,
           characterId: String(p.characterId ?? ''),
@@ -334,6 +409,7 @@ class GameNetworkClient {
         };
       });
 
+      if (useGameStore.getState().cellId !== myCellId) useGameStore.setState({ npcDialog: null });
       useGameStore.setState({
         mapId: String(state.mapId || target.mapId),
         instanceKey: String(state.instanceKey || target.instanceKey),
@@ -358,10 +434,11 @@ class GameNetworkClient {
       for (const listener of this.combatListeners) listener(ev);
     });
 
-    room.onMessage('chat_message', (msg: { channel: any; from: string; text: string }) => {
+    room.onMessage('chat_message', (msg: ChatMessagePayload) => {
       useGameStore.getState().pushChat({
         channel: msg.channel || 'zone',
         from: msg.from || 'System',
+        fromId: msg.fromId,
         text: msg.text || '',
       });
     });
@@ -370,12 +447,16 @@ class GameNetworkClient {
       useGameStore.getState().pushChat({ channel: 'system', from: 'Zone', text: msg.text });
     });
 
-    room.onMessage('boss_phase', (msg: { phase: number; banner: string }) => {
+    room.onMessage('boss_phase', (msg: { from: string; phase: number; banner: string }) => {
       useGameStore.getState().setBossBanner({ text: msg.banner, phase: msg.phase, expiresAt: Date.now() + 5500 });
-      useGameStore.getState().pushChat({ channel: 'system', from: 'RAID BOSS', text: msg.banner });
+      useGameStore.getState().pushChat({ channel: 'system', from: msg.from, text: msg.banner });
     });
 
-    room.onMessage('npc_dialog', (msg: { role: string; name: string }) => {
+    room.onMessage('npc_dialog', (msg: { npcId: string; role: string; name: string }) => {
+      if (npcHasDialogue(msg.npcId)) {
+        useGameStore.getState().setNpcDialog({ npcId: msg.npcId, name: msg.name });
+        return;
+      }
       const modalMap: Record<string, any> = {
         quest: 'quests',
         salon: 'salon',
@@ -389,8 +470,16 @@ class GameNetworkClient {
       else useGameStore.getState().showToast(`${msg.name}: Restored to full HP & MP!`, 'gold');
     });
 
+    room.onMessage('social_sync', (social: SocialSyncPayload) => {
+      useGameStore.setState({ social });
+    });
+
     room.onMessage('party_invite', (inv: { from: string; partyId: string }) => {
       useGameStore.getState().setPartyInvite(inv);
+    });
+
+    room.onMessage('party_invite_cancelled', ({ partyId }: { partyId: string }) => {
+      if (useGameStore.getState().partyInvite?.partyId === partyId) useGameStore.getState().setPartyInvite(null);
     });
 
     room.onMessage('inspect_result', (data: InspectResultData) => {
@@ -406,11 +495,13 @@ class GameNetworkClient {
     });
 
     room.onLeave((code) => {
+      // Leaving on purpose clears this.room first, so here the server or the network ended the connection
       if (this.room === room) {
         this.room = null;
-        if (code !== 1000) {
-          useGameStore.setState({ status: 'disconnected' });
-        }
+        useGameStore.setState({
+          status: 'error',
+          errorText: code === CLOSE_CODE_SESSION_REPLACED ? 'This character signed in from another session' : 'Connection to the game server was lost',
+        });
       }
     });
   }

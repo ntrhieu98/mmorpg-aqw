@@ -57,10 +57,9 @@ Every claim below was true at that timestamp but may have moved on — verify wo
 3. **Phase 3 — Gameplay**:
    - Fix **auto-attack loop**: `rt.autoAttackReadyAt` is written in `apps/server/src/rooms/ZoneRoom.ts` (~line 991) but never read in `simulationTick`.
    - Fix **out-of-range click**: clicking a far monster in `apps/client/src/engine/world-scene.ts` immediately fires `cast_skill(1)` → `OUT_OF_RANGE`; add auto-approach into skill range.
-   - Fix **Forge perk damage**: `triggerForgePerks` in `ZoneRoom.ts` ignores `proc.bonusDamage` (affects `emberbrand`).
    - Add monster interpolation, facing, chase/leash, and distinct skill VFX/projectiles (currently `world-scene.ts` routes 6 skills to `spawnSpellBurst` with hex colors only) + combo callouts (`SHATTER!`, `EVISCERATE!`).
    - Share kill credit/XP/loot across living party members in the same cell (currently only `threatTable.keys()` receive credit, excluding pure Healers).
-   - Persist character progress periodically and after boss kills / quest turn-ins / equip / enhance / class switch (currently only saved in `onLeave`). Add `temp_quest` cleanup, shop NPC proximity check, `/sell`, guild/friend/trade, real `/house`, and Web Audio SFX/BGM bus.
+   - Persist character progress right after boss kills / equip / enhance / class switch (currently saved every 30 s, on quest turn-in, and in `onLeave`). Add `temp_quest` cleanup, shop NPC proximity check, `/sell`, guild/friend/trade, real `/house`, and Web Audio SFX/BGM bus.
 
 ## Suggested Skills
 - `router` (load first per workspace `AGENTS.md`)

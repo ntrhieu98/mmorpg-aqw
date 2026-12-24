@@ -22,15 +22,30 @@ export interface PlayerPresenceEntry {
   guildTag: string;
 }
 
-export interface CrossRoomMessage {
+export interface CrossRoomChat {
   channel: 'whisper' | 'party' | 'guild';
   fromName: string;
+  /** Character id of the sender, for the block lists of those who hear it. */
+  fromId: string;
   targetName?: string;
   partyId?: string;
-  guildTag?: string;
+  guildId?: string;
   text: string;
   sentAt: number;
 }
+
+/** Friends or guild data of these characters changed. */
+export interface SocialUpdate {
+  channel: 'social';
+  characterIds: string[];
+  notice?: { text: string; characterIds: string[] };
+  /** These characters are no longer in this guild. */
+  revoke?: { guildId: string; characterIds: string[] };
+  /** `by` blocked or unblocked `target`. Never a reason to reload or notify the target. */
+  block?: { by: string; target: string; blocked: boolean };
+}
+
+export type CrossRoomMessage = CrossRoomChat | SocialUpdate;
 
 export interface JoinResolution {
   mapId: string;
@@ -41,7 +56,11 @@ export interface JoinResolution {
   targetPad?: string;
 }
 
-const PRIVATE_ROOM_MIN = 1000;
+export const PRIVATE_ROOM_MIN = 1000;
+
+const REMOVE_OWN_PRESENCE = `
+local entry = redis.call('hget', KEYS[1], ARGV[1])
+if entry and cjson.decode(entry).sessionId == ARGV[2] then redis.call('hdel', KEYS[1], ARGV[1]) end`;
 
 /**
  * Redis-backed (with zero-config in-memory fallback) service handling:
@@ -94,6 +113,10 @@ export class RedisBus {
   checkRateLimit(key: string, limit: number, windowMs: number, nowMs = Date.now()): boolean {
     const bucket = this.rateBuckets.get(key);
     if (!bucket || nowMs >= bucket.resetAt) {
+      // Keys can be client addresses, which nothing else removes
+      if (this.rateBuckets.size >= 10_000) {
+        for (const [k, b] of this.rateBuckets) if (nowMs >= b.resetAt) this.rateBuckets.delete(k);
+      }
       this.rateBuckets.set(key, { count: 1, resetAt: nowMs + windowMs });
       return true;
     }
@@ -135,11 +158,15 @@ export class RedisBus {
     }
   }
 
-  removePlayerPresence(name: string): void {
+  /** Removes the entry only while it still belongs to this session: a map change writes the new one first. */
+  removePlayerPresence(name: string, sessionId: string): void {
     const norm = name.toLowerCase();
-    this.presenceByName.delete(norm);
+    if (this.presenceByName.get(norm)?.sessionId === sessionId) this.presenceByName.delete(norm);
     if (this.pub?.status === 'ready') {
-      void this.pub.hdel('aethelore:presence', norm);
+      // Compare and delete in one step, another process may be writing the new entry
+      void this.pub
+        .eval(REMOVE_OWN_PRESENCE, 1, 'aethelore:presence', norm, sessionId)
+        .catch(() => undefined);
     }
   }
 
@@ -148,7 +175,7 @@ export class RedisBus {
   }
 
   /**
-   * Resolves `/join <map>[-<roomNumber>]` according to AQW instancing parity:
+   * Resolves `/join <map>[-<roomNumber>]` to a room instance:
    * - No number: pick lowest public instance (`-1`, `-2`, ...) with `clients < publicCap`.
    * - Explicit number >= 1000: private solo/party room (`isPrivate = true`).
    * - Explicit number 1..999: join that public room if below cap, otherwise auto-overflow.
@@ -162,13 +189,14 @@ export class RedisBus {
     let requestedNum: number | null = match[2] ? Number.parseInt(match[2], 10) : null;
 
     // Handle hyphenated map names when no numeric suffix was supplied (e.g. "citadel-hub")
-    if (!WORLD_MAPS[mapId] && WORLD_MAPS[cleaned]) {
+    if (!Object.hasOwn(WORLD_MAPS, mapId) && Object.hasOwn(WORLD_MAPS, cleaned)) {
       mapId = cleaned;
       requestedNum = null;
     }
 
-    const mapDef = WORLD_MAPS[mapId];
-    if (!mapDef) return null;
+    if (!Object.hasOwn(WORLD_MAPS, mapId)) return null;
+    const mapDef = WORLD_MAPS[mapId]!;
+    if (requestedNum !== null && !Number.isSafeInteger(requestedNum)) return null;
 
     if (requestedNum !== null && requestedNum >= PRIVATE_ROOM_MIN) {
       return {

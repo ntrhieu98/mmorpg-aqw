@@ -47,7 +47,7 @@ mmorpg-aqw/
 │   │   └── src/data/             # Clean-room JSON/YAML definitions (5 maps, 6 classes, items)
 │   └── db/                       # PostgreSQL + Drizzle ORM schema, migrations, atomic tx helpers
 │       └── src/
-│           ├── schema.ts         # accounts, characters, inventory, bank, quests, rep, guilds
+│           ├── schema.ts         # accounts, characters, inventory, bank, quests, rep, guilds, blocks, reports
 │           └── transactions.ts   # Anti-dupe locked inventory/bank/merge/gold transfers
 └── tools/
     └── asset-pipeline/           # CLI validators: dimensions, RGBA recolor mask, atlas extrude, SHA-256 manifest
@@ -109,6 +109,62 @@ mmorpg-aqw/
 ### 3.4 Auth & Guest-to-Account Upgrade
 - New players enter frictionlessly via **Guest Session** (`POST /api/auth/guest` → creates `accounts(is_guest=true)` + signed HttpOnly session token + Redis session entry).
 - Guest can upgrade in-place (`POST /api/auth/upgrade` with email/username + Argon2id password hash) **preserving the exact `account_id` and `character_id`** without losing progress, inventory, or active room session.
+
+### 3.5 Blocks & Player Reports (`packages/db`)
+- **Block** (`blocks`, up to `MAX_BLOCKED` = 100): ends the friendship and removes friend requests and guild invites between the two; guild membership is untouched. Friend requests and guild invites are refused in both directions, and the blocked player only sees the neutral `CANNOT_SEND`. Unblocking restores nothing.
+- **Report** (`player_reports`): the same player once per 24 h, `REPORTS_PER_DAY` = 10 reports per 24 h. The evidence is the reported player's own chat lines as the server delivered them to the reporter, never client input. `reported_name` keeps the name at report time.
+- **Retention:** `REPORT_RETENTION_DAYS` = 90; older rows are deleted with `purgeReports`. Deleting either character also deletes the report.
+- **Privacy:** evidence includes private chat (whispers). Limit access to `player_reports` to the people who moderate, and do not copy its contents into logs or tickets.
+
+There is no moderation UI; review with `psql`. Control characters are blanked so chat text cannot fake extra lines or drive the terminal. Times are in the session time zone.
+
+Latest reports:
+
+```sql
+SELECT r.created_at,
+       reporter.name   AS reporter,
+       reported.name   AS reported_now,
+       r.reported_name AS reported_then,
+       r.reason,
+       regexp_replace(r.note, '[[:cntrl:]]', ' ', 'g') AS note,
+       (SELECT string_agg(
+                 format('%s [%s] %s',
+                        to_char(to_timestamp((e.line->>'sentAt')::numeric / 1000), 'MM-DD HH24:MI:SS'),
+                        e.line->>'channel',
+                        regexp_replace(e.line->>'text', '[[:cntrl:]]', ' ', 'g')),
+                 E'\n' ORDER BY e.n)
+          FROM jsonb_array_elements(r.evidence) WITH ORDINALITY AS e(line, n)) AS evidence
+  FROM player_reports r
+  JOIN characters reporter ON reporter.id = r.reporter_id
+  JOIN characters reported ON reported.id = r.reported_id
+ ORDER BY r.created_at DESC
+ LIMIT 20;
+```
+
+Most reported players in the last 7 days, by distinct reporters:
+
+```sql
+SELECT c.name, count(DISTINCT r.reporter_id) AS reporters, count(*) AS reports
+  FROM player_reports r
+  JOIN characters c ON c.id = r.reported_id
+ WHERE r.created_at > now() - interval '7 days'
+ GROUP BY c.id
+ ORDER BY reporters DESC, reports DESC
+ LIMIT 20;
+```
+
+All reports about one name (current or at report time):
+
+```sql
+\set name 'PlayerName'
+SELECT r.created_at, reporter.name AS reporter, reported.name AS reported_now, r.reported_name AS reported_then,
+       r.reason, regexp_replace(r.note, '[[:cntrl:]]', ' ', 'g') AS note, jsonb_pretty(r.evidence) AS evidence
+  FROM player_reports r
+  JOIN characters reporter ON reporter.id = r.reporter_id
+  JOIN characters reported ON reported.id = r.reported_id
+ WHERE lower(reported.name) = lower(:'name') OR lower(r.reported_name) = lower(:'name')
+ ORDER BY r.created_at DESC;
+```
 
 ---
 

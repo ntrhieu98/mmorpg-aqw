@@ -187,11 +187,22 @@ describe('Shared Combat Math & Hard Server Caps', () => {
     expect(elysium?.manaGain).toBe(25);
   });
 
-  it('resolves 3-Phase Raid Boss thresholds and validates 5 Maps + 6 Classes catalog', () => {
+  it('resolves 3-Phase Raid Boss thresholds and validates 9 Maps + 10 Classes catalog', () => {
     expect(resolveBossPhase(18500, 18500)).toBe(1);
     expect(resolveBossPhase(11000, 18500)).toBe(2);
     expect(resolveBossPhase(5000, 18500)).toBe(3);
-    expect(Object.keys(WORLD_MAPS)).toHaveLength(5);
-    expect(Object.keys(CLASSES)).toHaveLength(6);
+    expect(Object.keys(WORLD_MAPS)).toHaveLength(9);
+    expect(Object.keys(CLASSES)).toHaveLength(10);
+  });
+});
+
+describe('gear stats', () => {
+  const plain = computeDerivedStats({ level: 8, statModel: 'TANK_MELEE' });
+
+  it('adds the max HP share and damage reduction of worn gear, under the reduction cap', () => {
+    const worn = computeDerivedStats({ level: 8, statModel: 'TANK_MELEE', gear: [{ hpPct: 0.04 }, { hpPct: 0.06, damageReduction: 0.03 }, {}] });
+    expect(Math.abs(worn.maxHp - plain.maxHp * 1.1)).toBeLessThan(1);
+    expect(worn.allInDr).toBeCloseTo(0.03);
+    expect(computeDerivedStats({ level: 8, statModel: 'TANK_MELEE', gear: [{ damageReduction: 5 }] }).allInDr).toBe(ALL_IN_DR_CAP);
   });
 });

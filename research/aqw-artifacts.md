@@ -77,6 +77,18 @@
 | **Rogue** | Dodge Assassin (DEX/LUK) · Fast auto + **Dodge restores HP/MP** | **Viper's Kiss**: 1.3x + *Venom* DoT (3 ticks) | **Footwork**: **+35% Dodge & +25% Haste** (7s) | **Stiletto**: 1.8x (**+45% execute** if target <45% HP) | **Opportunity's Strike**: 2.2x (**+80% combo** if *Venom* active) | *Elusive* (+12% Dodge), *Incisive* (+12% Crit) |
 | **Healer** | Holy Support/Solo (INT/WIS/END) · Sustain & HP-scaling | **Healing Word**: Heals self + **cell allies** + *Radiance* HoT | **Heartbeat**: Holy burst scaling with **current HP%** | **Energy Flow**: Weakens foe (-25% dmg) + restores MP/tick | **Clear Mind**: AoE 1.7x smite + **-50% Mana Cost** & +20% Haste (7s) | *Purity* (+20% Heal), *Blessed* (+15% HP, +10% Crit) |
 
+**Real AQW Warrior, for comparison** (community wiki, https://aqwwiki.wikidot.com/warrior-class, read 2026-12-25; the table above holds our own adapted numbers):
+
+| Skill | Mana | Cooldown | Effect |
+|---|---|---|---|
+| Auto Attack | 0 | 2s | Basic attack |
+| Decisive Strike | 5 | 2s | 130% weapon damage; -10% target damage resistance for 5s |
+| Imbalancing Strike | 20 | 10s | 240% weapon damage; 3s stun |
+| Prepared Strike | 10 | 12s | Next 2 auto attacks are unavoidable crits |
+| On Guard | 15 | 10s | +50% damage resistance for 5s |
+
+Pacing target for our classes: one cheap skill on about a 2s cooldown to press constantly, strong skills on about 10s. The global cooldown is not documented there, so 1.5s stays until measured from video.
+
 ### 3.3 Progression, Equipment, Shops & Quests
 - **Dual XP bars**: Character Level (`1–20`, cubic-paced XP curve checked via `server/balance.js`) and Class Rank (`1–10`, Class Points tracked independently per class).
 - **Modifier-stack stats (`rpg` skill Pattern 1)**: Base class stats + equipment modifiers (`weapon`, `armor`, `helm`, `cape`) + active rank passives + timed buffs recomputed purely from source IDs so equipping/unequipping never leaks or heals via max-HP swaps.

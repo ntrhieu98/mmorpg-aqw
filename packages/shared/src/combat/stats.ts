@@ -88,7 +88,7 @@ export const ALL_IN_DR_CAP = 0.8;
 export const ALL_OUT_MIN_MULT = 0.1; // -90% outgoing penalty floor -> min 10% damage
 export const BASE_GCD_MS = 1500;
 export const MAX_MANA = 100;
-export const LEVEL_CAP = 50;
+export const LEVEL_CAP = 30;
 export const RANK_CP = [0, 60, 180, 380, 680, 1100, 1650, 2350, 3200, 4200] as const;
 
 export const clamp = (v: number, min: number, max: number): number => Math.max(min, Math.min(max, v));
@@ -105,7 +105,7 @@ export function xpToNextLevel(level: number): number {
   return Math.round(120 * level ** 1.72);
 }
 
-/** Base level primary stat pool matching AQW scaling framework (15 -> 762 across 1..100). */
+/** Base level primary stat pool (15 -> 762 across 1..100). */
 export function baseStatPool(level: number, maxRefLevel = 100): number {
   const lv = clamp(level, 1, maxRefLevel);
   return Math.round(15 + (747 * (lv - 1)) / (maxRefLevel - 1));
@@ -157,6 +157,8 @@ export interface ComputeStatsInput {
   enhancements?: Partial<Record<EnhancementSlot, EnhancementConfig>>;
   passives?: AuraStatModifiers[];
   auras?: AuraStatModifiers[];
+  /** Worn items; damageReduction counts toward the all-in reduction cap. */
+  gear?: Array<{ hpPct?: number; damageReduction?: number }>;
 }
 
 export function computeDerivedStats(input: ComputeStatsInput): DerivedCombatStats {
@@ -171,7 +173,7 @@ export function computeDerivedStats(input: ComputeStatsInput): DerivedCombatStat
     LCK: Math.round(pool * w.LCK),
   };
 
-  // Add 4-slot Enhancement stats + collect passive Forge perks (e.g. Penitence)
+  // Add 4-slot Enhancement stats + collect passive Forge perks (e.g. Stoneguard)
   const extraMods: AuraStatModifiers[] = [];
   if (input.enhancements) {
     for (const [slot, cfg] of Object.entries(input.enhancements) as Array<[EnhancementSlot, EnhancementConfig | undefined]>) {
@@ -189,7 +191,8 @@ export function computeDerivedStats(input: ComputeStatsInput): DerivedCombatStat
     }
   }
 
-  const allMods = [...(input.passives ?? []), ...(input.auras ?? []), ...extraMods];
+  const gearMods = (input.gear ?? []).map((g) => ({ hpPct: g.hpPct, allInDr: g.damageReduction }));
+  const allMods: AuraStatModifiers[] = [...(input.passives ?? []), ...(input.auras ?? []), ...extraMods, ...gearMods];
   for (const m of allMods) {
     if (!m.primary) continue;
     primary.STR += m.primary.STR ?? 0;

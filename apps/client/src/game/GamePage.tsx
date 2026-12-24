@@ -4,6 +4,8 @@ import { gameClient } from '../net/game-client.js';
 import { useGameStore } from '../store/game-store.js';
 import { GameHud } from '../ui/GameHud.js';
 import { GameModals } from '../ui/GameModals.js';
+import { ReportModal } from '../ui/PlayerActions.js';
+import { NpcDialogue } from '../ui/quests/NpcDialogue.js';
 
 export function GamePage({ onOpenPreview }: { onOpenPreview: () => void }) {
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -33,17 +35,16 @@ export function GamePage({ onOpenPreview }: { onOpenPreview: () => void }) {
       <div ref={hostRef} className="h-full w-full" />
       <GameHud onOpenPreview={onOpenPreview} />
       <GameModals />
+      <NpcDialogue />
+      <ReportModal />
 
       {status !== 'connected' && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/82 backdrop-blur-md">
           <div className="w-[380px] rounded-2xl border-2 border-amber-500/70 bg-slate-900/95 p-6 text-center shadow-2xl">
-            <h1 className="text-lg font-black tracking-wider text-amber-300 uppercase">Project Aethelore</h1>
+            <h1 className="text-lg font-black tracking-wider text-amber-300 uppercase">Aethelore</h1>
             {status === 'error' ? (
               <>
                 <p className="mt-2 text-xs text-rose-300">{errorText || 'Server unreachable'}</p>
-                <p className="mt-1 text-[11px] text-slate-400">
-                  Run <code className="text-amber-200">pnpm --filter @aethelore/server dev</code> on port 2567.
-                </p>
                 <div className="mt-4 flex justify-center gap-2">
                   <button
                     type="button"
@@ -62,7 +63,7 @@ export function GamePage({ onOpenPreview }: { onOpenPreview: () => void }) {
                 </div>
               </>
             ) : (
-              <p className="mt-2 animate-pulse text-xs text-slate-300">Connecting to authoritative Colyseus 0.18 realm...</p>
+              <p className="mt-2 animate-pulse text-xs text-slate-300">Entering the realm...</p>
             )}
           </div>
         </div>

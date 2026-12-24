@@ -15,11 +15,13 @@ import {
   matteOutBackground,
   type RgbaImage,
 } from './alpha-matte.js';
+import { buildDerivedArt } from './derived-art.js';
 
 interface HdResult {
   heroFiles: string[];
   entityFiles: string[];
   hdMapIds: string[];
+  derivedMapIds: string[];
 }
 
 async function saveRawPng(img: RgbaImage, outPath: string): Promise<void> {
@@ -226,13 +228,37 @@ export async function buildHdRasterAssets(rootDir: string, outAssetsDir: string)
     await exportFittedEntityWebp(nc, { left: 0, top: 0, width: nc.width, height: nc.height }, resolve(entityDir, `${npcIds[i]}.webp`), npcHeights[i]!);
   }
 
+  // 5. Content-update art, regraded from the same cuts
+  const sentinel = await sharp(extraMatte.data, { raw: { width: extraMatte.width, height: extraMatte.height, channels: 4 } })
+    .extract(eBoxes[1]!)
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  const derived = await buildDerivedArt(
+    {
+      slime: mComps[0]!,
+      goblin: mComps[1]!,
+      skeleton: mComps[2]!,
+      malakor: mComps[3]!,
+      treant: treantClean,
+      sentinel: { data: sentinel.data, width: sentinel.info.width, height: sentinel.info.height },
+      sera: npcComps[1]!,
+      garrick: npcComps[3]!,
+    },
+    conceptsDir,
+    outAssetsDir,
+  );
+
   return {
-    heroFiles,
+    // The rig layers are cut by cut_vanguard.py, not by this build; run it again after vanguard_diffuse.png changes.
+    heroFiles: [...heroFiles, ...derived.heroFiles, 'vanguard_rig_diffuse.png', 'vanguard_rig_mask.png'],
     entityFiles: [
       'verdant_slime.webp', 'briar_goblin.webp', 'gnarlroot_warden.webp', 'sunspire_sentinel.webp',
       'dread_skeleton.webp', 'malakor_rift_boss.webp',
       'npc_rowan.webp', 'npc_sera.webp', 'npc_orin.webp', 'npc_garrick.webp', 'npc_pip.webp',
+      ...derived.entityFiles,
     ],
     hdMapIds,
+    derivedMapIds: derived.mapIds,
   };
 }

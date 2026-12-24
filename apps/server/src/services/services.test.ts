@@ -1,7 +1,45 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { InMemoryTransactionalRepository } from '@aethelore/db';
 import { RedisBus } from './redis-bus.js';
-import { AuthService, MetricsCollector } from './auth.js';
+import { AuthService, MetricsCollector, resolveAuthSecret } from './auth.js';
+import { StructuredLogger } from './logger.js';
+import { createGameServer } from '../index.js';
+
+describe('report retention', () => {
+  it('purges at startup without failing it when the purge fails', async () => {
+    const proto = Object.getPrototypeOf(new InMemoryTransactionalRepository().social);
+    const purge = vi.spyOn(proto, 'purgeReports').mockRejectedValue(new Error('db down'));
+    const game = await createGameServer({ port: 0, host: '127.0.0.1', silent: true });
+
+    const before = (purge.mock.calls[0]![0] as Date).getTime();
+    expect(Date.now() - before).toBeGreaterThanOrEqual(90 * 86_400_000);
+    expect(Date.now() - before).toBeLessThan(91 * 86_400_000);
+    await game.shutdown();
+    purge.mockRestore();
+  });
+});
+
+describe('resolveAuthSecret', () => {
+  const logger = new StructuredLogger('test', true);
+
+  it('uses AUTH_SECRET when it is set', () => {
+    expect(resolveAuthSecret({ NODE_ENV: 'production', AUTH_SECRET: 's3cret' }, true, logger)).toBe('s3cret');
+  });
+
+  it.each([
+    ['production', { NODE_ENV: 'production' }, false],
+    ['a database', {}, true],
+    ['a blank value', { AUTH_SECRET: ' ' }, true],
+  ])('refuses to start without it: %s', (_case, env, usesDatabase) => {
+    expect(() => resolveAuthSecret(env as NodeJS.ProcessEnv, usesDatabase, logger)).toThrow('AUTH_SECRET is required');
+  });
+
+  it('generates a different secret per process for in-memory development', () => {
+    const generate = () => resolveAuthSecret({} as NodeJS.ProcessEnv, false, logger);
+    expect(generate()).toMatch(/^[0-9a-f]{64}$/);
+    expect(generate()).not.toBe(generate());
+  });
+});
 
 describe('Server Services: Room Directory, Rate Limiter & Guest-to-Account Auth', () => {
   it('auto-overflows public /join rooms when publicCap is full and isolates private >= 1000 rooms', () => {
@@ -43,6 +81,8 @@ describe('Server Services: Room Directory, Rate Limiter & Guest-to-Account Auth'
 
     // Unknown map returns null
     expect(bus.resolveJoinTarget('unknown-zone-1')).toBeNull();
+    expect(bus.resolveJoinTarget('constructor')).toBeNull();
+    expect(bus.resolveJoinTarget('citadel-hub-99999999999999999999')).toBeNull();
   });
 
   it('enforces sliding-window packet rate limit and resets after window expires', () => {

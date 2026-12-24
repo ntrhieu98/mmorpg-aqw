@@ -1,5 +1,14 @@
-import { describe, expect, it } from 'vitest';
-import { EconomyError, InMemoryTransactionalRepository, type ItemSpec } from './transactions.js';
+import crypto from 'node:crypto';
+import { Pool } from 'pg';
+import { afterAll, beforeAll, describe, expect, it as baseIt } from 'vitest';
+import { EconomyError } from './errors.js';
+import { DrizzlePgRepository, InMemoryTransactionalRepository, type GameRepository, type ItemSpec } from './transactions.js';
+
+const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL;
+
+// Character names, usernames and emails are UNIQUE in PostgreSQL, so reruns on one database need fresh ones
+const runId = crypto.randomUUID().slice(0, 6);
+const unique = (label: string) => `${label}_${runId}`;
 
 const RIFT_SHARD: ItemSpec = {
   itemId: 'token_rift_shard',
@@ -29,10 +38,29 @@ const NORMAL_HELM: ItemSpec = {
   maxStack: 1,
 };
 
-describe('Anti-Dupe Economy Transactions & Concurrency Guards', () => {
+describe.each([
+  { backend: 'memory', enabled: true, open: async (): Promise<GameRepository> => new InMemoryTransactionalRepository() },
+  {
+    backend: 'postgres',
+    enabled: Boolean(TEST_DATABASE_URL),
+    open: async (): Promise<GameRepository> => {
+      const pg = new DrizzlePgRepository(TEST_DATABASE_URL!);
+      await pg.ensureSchema();
+      return pg;
+    },
+  },
+])('Anti-Dupe Economy Transactions & Concurrency Guards ($backend)', ({ backend, enabled, open }) => {
+  let repo: GameRepository;
+  beforeAll(async () => {
+    if (enabled) repo = await open();
+  });
+  afterAll(async () => {
+    await repo?.close?.();
+  });
+  const it = baseIt.runIf(enabled);
+
   it('prevents negative gold under 10 concurrent spend calls', async () => {
-    const repo = new InMemoryTransactionalRepository();
-    const { character } = await repo.createGuestAccount('SpendTester', { gold: 250 });
+    const { character } = await repo.createGuestAccount(unique('SpendTester'), { gold: 250 });
 
     const attempts = Array.from({ length: 10 }, (_, idx) =>
       repo
@@ -52,8 +80,7 @@ describe('Anti-Dupe Economy Transactions & Concurrency Guards', () => {
   });
 
   it('prevents double-accept drop duplication via idempotent dropId locking', async () => {
-    const repo = new InMemoryTransactionalRepository();
-    const { character } = await repo.createGuestAccount('DropTester');
+    const { character } = await repo.createGuestAccount(unique('DropTester'));
 
     const [first, second] = await Promise.all([
       repo.acceptDrop({ characterId: character.id, dropId: 'drop_boss_001', spec: RIFT_SHARD, qty: 4 }),
@@ -67,8 +94,7 @@ describe('Anti-Dupe Economy Transactions & Concurrency Guards', () => {
   });
 
   it('blocks duplicate Unique drop even when the existing Unique item is stored in Bank', async () => {
-    const repo = new InMemoryTransactionalRepository();
-    const { character } = await repo.createGuestAccount('UniqueTester');
+    const { character } = await repo.createGuestAccount(unique('UniqueTester'));
 
     await repo.acceptDrop({ characterId: character.id, dropId: 'drop_blade_1', spec: SOULREAVER, qty: 1 });
     await repo.transferBankItem(character.id, SOULREAVER.itemId, 'to_bank', 1);
@@ -79,8 +105,7 @@ describe('Anti-Dupe Economy Transactions & Concurrency Guards', () => {
   });
 
   it('charges 0 Bank slots for ARCHIVE_FREE items while enforcing bankCapacity for NORMAL items', async () => {
-    const repo = new InMemoryTransactionalRepository();
-    const { character } = await repo.createGuestAccount('BankTagTester', { bankCapacity: 1 });
+    const { character } = await repo.createGuestAccount(unique('BankTagTester'), { bankCapacity: 1 });
 
     await repo.acceptDrop({ characterId: character.id, dropId: 'd1', spec: OAK_ESSENCE, qty: 5 });
     await repo.acceptDrop({ characterId: character.id, dropId: 'd2', spec: NORMAL_HELM, qty: 1 });
@@ -100,8 +125,7 @@ describe('Anti-Dupe Economy Transactions & Concurrency Guards', () => {
   });
 
   it('conserves exact item quantity under concurrent bank transfers (zero dupe)', async () => {
-    const repo = new InMemoryTransactionalRepository();
-    const { character } = await repo.createGuestAccount('BankRaceTester');
+    const { character } = await repo.createGuestAccount(unique('BankRaceTester'));
 
     await repo.acceptDrop({ characterId: character.id, dropId: 'd_race', spec: OAK_ESSENCE, qty: 10 });
 
@@ -123,8 +147,7 @@ describe('Anti-Dupe Economy Transactions & Concurrency Guards', () => {
   });
 
   it('rolls back Merge Craft completely when missing an ingredient and commits atomically when valid', async () => {
-    const repo = new InMemoryTransactionalRepository();
-    const { character } = await repo.createGuestAccount('MergeTester', { gold: 2000 });
+    const { character } = await repo.createGuestAccount(unique('MergeTester'), { gold: 2000 });
     await repo.acceptDrop({ characterId: character.id, dropId: 'm1', spec: RIFT_SHARD, qty: 10 });
 
     // Missing OAK_ESSENCE -> must fail without touching gold or RIFT_SHARD
@@ -164,9 +187,8 @@ describe('Anti-Dupe Economy Transactions & Concurrency Guards', () => {
   });
 
   it('executes concurrent opposite-direction trades without deadlock and preserves total gold/items', async () => {
-    const repo = new InMemoryTransactionalRepository();
-    const a = await repo.createGuestAccount('TraderA', { gold: 500 });
-    const b = await repo.createGuestAccount('TraderB', { gold: 500 });
+    const a = await repo.createGuestAccount(unique('TraderA'), { gold: 500 });
+    const b = await repo.createGuestAccount(unique('TraderB'), { gold: 500 });
     await repo.acceptDrop({ characterId: a.character.id, dropId: 'ta', spec: OAK_ESSENCE, qty: 10 });
     await repo.acceptDrop({ characterId: b.character.id, dropId: 'tb', spec: RIFT_SHARD, qty: 10 });
 
@@ -198,21 +220,305 @@ describe('Anti-Dupe Economy Transactions & Concurrency Guards', () => {
   });
 
   it('upgrades Guest account to permanent credentials in-place without losing progress', async () => {
-    const repo = new InMemoryTransactionalRepository();
-    const { account, character } = await repo.createGuestAccount('GuestHero', { gold: 777 });
+    const { account, character } = await repo.createGuestAccount(unique('GuestHero'), { gold: 777 });
     expect(account.isGuest).toBe(true);
 
-    const upgraded = await repo.upgradeGuestAccount(account.id, 'Aldric', 'SuperSecret#99', 'aldric@aethelore.dev');
+    const upgraded = await repo.upgradeGuestAccount(account.id, unique('Aldric'), 'SuperSecret#99', `${unique('aldric')}@aethelore.dev`);
     expect(upgraded.id).toBe(account.id);
     expect(upgraded.isGuest).toBe(false);
 
-    const login = await repo.authenticateAccount('ALDRIC', 'SuperSecret#99');
+    const login = await repo.authenticateAccount(unique('Aldric').toUpperCase(), 'SuperSecret#99');
     expect(login.account.id).toBe(account.id);
     expect(login.character.id).toBe(character.id);
     expect(login.character.gold).toBe(777);
 
-    await expect(repo.authenticateAccount('aldric', 'WrongPass')).rejects.toMatchObject({
+    await expect(repo.authenticateAccount(unique('aldric'), 'WrongPass')).rejects.toMatchObject({
       code: 'INVALID_CREDENTIALS',
     });
+  });
+
+  it('charges for a shop item whose ledger reason is longer than 32 characters', async () => {
+    const { character } = await repo.createGuestAccount(unique('LongReason'), { gold: 5000 });
+    const reason = 'shop_buy:weapon_dreadlord_runeblade';
+
+    await expect(repo.spendCurrency(character.id, { gold: 1200 }, reason)).resolves.toEqual({ gold: 3800, gems: 50 });
+  });
+
+  const bagQty = async (characterId: string, itemId: string) =>
+    (await repo.loadCharacter(characterId))!.inventory.find((i) => i.itemId === itemId && i.location === 'bag')?.qty ?? 0;
+
+  describe('tradeItems', () => {
+    const traders = async (label: string, bagCapacityB?: number) => {
+      const a = await repo.createGuestAccount(unique(`${label}A`), { gold: 500 });
+      const b = await repo.createGuestAccount(unique(`${label}B`), { gold: 500, bagCapacity: bagCapacityB });
+      await repo.acceptDrop({ characterId: a.character.id, dropId: 'oak', spec: OAK_ESSENCE, qty: 10 });
+      return { a: a.character.id, b: b.character.id };
+    };
+    const gold = async (id: string) => (await repo.loadCharacter(id))!.gold;
+
+    it('moves the items to the other player together with the gold', async () => {
+      const { a, b } = await traders('Swap');
+
+      await repo.tradeItems(
+        { characterId: a, gold: 0, items: [{ spec: OAK_ESSENCE, qty: 3 }] },
+        { characterId: b, gold: 100, items: [] },
+      );
+
+      expect([await bagQty(a, OAK_ESSENCE.itemId), await bagQty(b, OAK_ESSENCE.itemId)]).toEqual([7, 3]);
+      expect([await gold(a), await gold(b)]).toEqual([600, 400]);
+    });
+
+    it('counts an item listed twice, so it cannot be duplicated', async () => {
+      const { a, b } = await traders('Twice');
+
+      await repo.tradeItems(
+        { characterId: a, gold: 0, items: [{ spec: OAK_ESSENCE, qty: 4 }, { spec: OAK_ESSENCE, qty: 5 }] },
+        { characterId: b, gold: 0, items: [] },
+      );
+
+      expect([await bagQty(a, OAK_ESSENCE.itemId), await bagQty(b, OAK_ESSENCE.itemId)]).toEqual([1, 9]);
+    });
+
+    it('changes nothing when the receiver has no free bag slot', async () => {
+      const { a, b } = await traders('Full', 6);
+
+      await expect(
+        repo.tradeItems({ characterId: a, gold: 0, items: [{ spec: OAK_ESSENCE, qty: 3 }] }, { characterId: b, gold: 100, items: [] }),
+      ).rejects.toMatchObject({ code: 'BAG_FULL' });
+
+      expect([await bagQty(a, OAK_ESSENCE.itemId), await gold(a), await gold(b)]).toEqual([10, 500, 500]);
+    });
+
+    it('rejects a trade that only partly fits the receiver stack instead of losing the rest', async () => {
+      const { a, b } = await traders('Stack');
+      await repo.acceptDrop({ characterId: b, dropId: 'oak', spec: OAK_ESSENCE, qty: OAK_ESSENCE.maxStack - 1 });
+
+      await expect(
+        repo.tradeItems({ characterId: a, gold: 0, items: [{ spec: OAK_ESSENCE, qty: 3 }] }, { characterId: b, gold: 0, items: [] }),
+      ).rejects.toMatchObject({ code: 'MAX_STACK_EXCEEDED' });
+
+      expect(await bagQty(a, OAK_ESSENCE.itemId)).toBe(10);
+    });
+
+    it('rejects self-trades, items the sender lacks, and negative or fractional amounts', async () => {
+      const { a, b } = await traders('Bad');
+      const trade = (goldA: number, qty: number, partner = b) =>
+        repo.tradeItems({ characterId: a, gold: goldA, items: [{ spec: OAK_ESSENCE, qty }] }, { characterId: partner, gold: 0, items: [] });
+
+      await expect(trade(0, 1, a)).rejects.toMatchObject({ code: 'INVALID_QUANTITY' });
+      await expect(trade(-100, 1)).rejects.toMatchObject({ code: 'INVALID_QUANTITY' });
+      await expect(trade(0.5, 1)).rejects.toMatchObject({ code: 'INVALID_QUANTITY' });
+      await expect(trade(0, -1)).rejects.toMatchObject({ code: 'INVALID_QUANTITY' });
+      await expect(trade(0, 1.5)).rejects.toMatchObject({ code: 'INVALID_QUANTITY' });
+      await expect(trade(0, 11)).rejects.toMatchObject({ code: 'INSUFFICIENT_ITEMS' });
+
+      expect([await bagQty(a, OAK_ESSENCE.itemId), await gold(a), await gold(b)]).toEqual([10, 500, 500]);
+    });
+  });
+
+  describe('mergeCraft limits', () => {
+    // The starter bag holds 6 stacks; the ingredient below takes a 7th
+    const crafter = async (label: string, bagCapacity: number) => {
+      const { character } = await repo.createGuestAccount(unique(label), { gold: 100, bagCapacity });
+      await repo.acceptDrop({ characterId: character.id, dropId: 'oak', spec: OAK_ESSENCE, qty: 5 });
+      return character.id;
+    };
+    const craft = (characterId: string, qty: number) =>
+      repo.mergeCraft({ characterId, recipeId: 'r', goldCost: 40, ingredients: [{ itemId: OAK_ESSENCE.itemId, qty }], output: RIFT_SHARD });
+
+    it('keeps gold and ingredients when the output does not fit in the bag', async () => {
+      const id = await crafter('CraftFull', 7);
+
+      await expect(craft(id, 3)).rejects.toMatchObject({ code: 'BAG_FULL' });
+
+      expect((await repo.loadCharacter(id))!.gold).toBe(100);
+      expect(await bagQty(id, OAK_ESSENCE.itemId)).toBe(5);
+    });
+
+    it('can use the slot freed by the last ingredient', async () => {
+      const id = await crafter('CraftFreed', 7);
+
+      await expect(craft(id, 5)).resolves.toEqual({ gold: 60, outputQty: 1 });
+    });
+
+    it('keeps gold and ingredients when the output stack is full', async () => {
+      const id = await crafter('CraftStack', 40);
+      await repo.acceptDrop({ characterId: id, dropId: 'rift', spec: RIFT_SHARD, qty: RIFT_SHARD.maxStack });
+
+      await expect(craft(id, 5)).rejects.toMatchObject({ code: 'MAX_STACK_EXCEEDED' });
+
+      expect((await repo.loadCharacter(id))!.gold).toBe(100);
+      expect(await bagQty(id, OAK_ESSENCE.itemId)).toBe(5);
+    });
+  });
+
+  it('removes consumed items, and never more than the bag holds', async () => {
+    const { character } = await repo.createGuestAccount(unique('Consumer'));
+    await repo.acceptDrop({ characterId: character.id, dropId: 'oak', spec: OAK_ESSENCE, qty: 2 });
+    const consume = () => repo.consumeItem(character.id, OAK_ESSENCE.itemId, 1);
+
+    const results = await Promise.allSettled([consume(), consume(), consume()]);
+
+    expect(results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : [])).sort()).toEqual([0, 1]);
+    expect(results.find((r) => r.status === 'rejected')).toMatchObject({ reason: { code: 'INSUFFICIENT_ITEMS' } });
+    expect((await repo.loadCharacter(character.id))!.inventory.some((i) => i.itemId === OAK_ESSENCE.itemId)).toBe(false);
+    await expect(repo.consumeItem(character.id, 'potion_crimson_tonic', -1)).rejects.toMatchObject({ code: 'INVALID_QUANTITY' });
+  });
+
+  // The in-memory repository has no unique character names or emails
+  baseIt.runIf(enabled && backend === 'postgres')('says which name is taken instead of failing with a database error', async () => {
+    const name = unique('SameName');
+    await repo.createGuestAccount(name);
+    await expect(repo.createGuestAccount(name)).rejects.toMatchObject({ code: 'NAME_TAKEN' });
+
+    const email = `${unique('mail')}@example.com`;
+    const [a, b] = [await repo.createGuestAccount(unique('MailA')), await repo.createGuestAccount(unique('MailB'))];
+    await repo.upgradeGuestAccount(a.account.id, unique('user_a'), 'secret1', email);
+    await expect(repo.upgradeGuestAccount(b.account.id, unique('user_b'), 'secret1', email)).rejects.toMatchObject({ code: 'EMAIL_TAKEN' });
+  });
+
+  it('forgets quests that are missing from a save, including the last one', async () => {
+    const { character } = await repo.createGuestAccount(unique('Abandoner'));
+    const active = { status: 'active' as const, progress: {}, completedCount: 0 };
+    await repo.saveCharacterProgress(character.id, { quests: { q_one: active, q_two: active } });
+
+    await repo.saveCharacterProgress(character.id, { quests: { q_two: active } });
+    expect(Object.keys((await repo.loadCharacter(character.id))!.quests)).toEqual(['q_two']);
+
+    await repo.saveCharacterProgress(character.id, { xp: 5 });
+    expect(Object.keys((await repo.loadCharacter(character.id))!.quests)).toEqual(['q_two']);
+
+    await repo.saveCharacterProgress(character.id, { quests: {} });
+    expect((await repo.loadCharacter(character.id))!.quests).toEqual({});
+  });
+
+  it('keeps when a daily quest was last completed', async () => {
+    const { character } = await repo.createGuestAccount(unique('Daily'));
+    const q_daily = { status: 'completed' as const, progress: {}, completedCount: 1, lastCompletedAt: 1_798_000_000_000 };
+    await repo.saveCharacterProgress(character.id, { quests: { q_daily } });
+    expect((await repo.loadCharacter(character.id))!.quests).toEqual({ q_daily });
+  });
+
+  describe('completeQuest', () => {
+    const complete = (characterId: string, completion = 1, items: ItemSpec[] = [OAK_ESSENCE]) =>
+      repo.completeQuest({
+        characterId,
+        questId: 'q_oakwood_trial',
+        completion,
+        gold: 240,
+        gems: 25,
+        items,
+        progress: {
+          xp: 350,
+          classes: { vanguard: { classPoints: 160, unlocked: true } },
+          quests: { q_oakwood_trial: { status: 'completed', progress: {}, completedCount: completion } },
+          reputations: { order_of_light: 200 },
+        },
+      });
+
+    it('pays out once when two sessions turn in the same completion', async () => {
+      const { character } = await repo.createGuestAccount(unique('QuestRace'), { gold: 100, gems: 0 });
+
+      const results = await Promise.all([complete(character.id), complete(character.id)]);
+
+      expect(results.map((r) => r.status).sort()).toEqual(['completed', 'duplicate_ignored']);
+      for (const r of results) expect(r).toMatchObject({ gold: 340, gems: 25 });
+      const after = (await repo.loadCharacter(character.id))!;
+      expect(after).toMatchObject({ gold: 340, gems: 25, xp: 350 });
+      expect(after.inventory.find((i) => i.itemId === OAK_ESSENCE.itemId)?.qty).toBe(1);
+    });
+
+    it('saves XP, class points, quest state and reputation together with the payout', async () => {
+      const { character } = await repo.createGuestAccount(unique('QuestSave'));
+
+      await complete(character.id);
+
+      const after = (await repo.loadCharacter(character.id))!;
+      expect(after.xp).toBe(350);
+      expect(after.classes.vanguard?.classPoints).toBe(160);
+      expect(after.reputations.order_of_light).toBe(200);
+      expect(after.quests.q_oakwood_trial).toEqual({ status: 'completed', progress: {}, completedCount: 1 });
+    });
+
+    it('pays again for the next completion of the same quest', async () => {
+      const { character } = await repo.createGuestAccount(unique('QuestRepeat'), { gold: 0 });
+
+      await complete(character.id, 1);
+      await complete(character.id, 2);
+
+      expect((await repo.loadCharacter(character.id))!.gold).toBe(480);
+    });
+
+    it('changes nothing when a reward item does not fit in the bag, so the quest can be turned in later', async () => {
+      const { character } = await repo.createGuestAccount(unique('QuestFullBag'), { gold: 0, bagCapacity: 1 });
+
+      await expect(complete(character.id)).rejects.toMatchObject({ code: 'BAG_FULL' });
+
+      const after = (await repo.loadCharacter(character.id))!;
+      expect(after).toMatchObject({ gold: 0, gems: character.gems, xp: character.xp });
+      expect(after.quests.q_oakwood_trial).toBeUndefined();
+      expect(await complete(character.id, 1, [])).toMatchObject({ status: 'completed', gold: 240 });
+    });
+
+    it('still pays when the reward is a unique item the player already owns', async () => {
+      const { character } = await repo.createGuestAccount(unique('QuestOwned'), { gold: 0 });
+      const relic: ItemSpec = { ...OAK_ESSENCE, itemId: 'test_relic', unique: true, maxStack: 1 };
+
+      await complete(character.id, 1, [relic]);
+
+      expect(await complete(character.id, 2, [relic])).toMatchObject({ status: 'completed', gold: 480 });
+    });
+  });
+});
+
+describe.runIf(TEST_DATABASE_URL)('PostgreSQL schema upgrade', () => {
+  baseIt('widens economy_ledger.action on a database created with varchar(32), and can run again', async () => {
+    // Own schema: altering the shared table would race with the other tests
+    const schemaName = `upgrade_${runId}`;
+    const admin = new Pool({ connectionString: TEST_DATABASE_URL });
+    await admin.query(`CREATE SCHEMA ${schemaName}`);
+    const url = new URL(TEST_DATABASE_URL!);
+    url.searchParams.set('options', `-c search_path=${schemaName}`);
+    const repo = new DrizzlePgRepository(url.toString());
+    try {
+      await repo.ensureSchema();
+      await admin.query(`ALTER TABLE ${schemaName}.economy_ledger ALTER COLUMN action TYPE varchar(32)`);
+      await repo.ensureSchema();
+      await repo.ensureSchema();
+      const { rows } = await admin.query(
+        `SELECT data_type FROM information_schema.columns WHERE table_schema = $1 AND table_name = 'economy_ledger' AND column_name = 'action'`,
+        [schemaName],
+      );
+      expect(rows).toEqual([{ data_type: 'text' }]);
+    } finally {
+      await repo.close();
+      await admin.query(`DROP SCHEMA ${schemaName} CASCADE`);
+      await admin.end();
+    }
+  });
+
+  baseIt('adds the social indexes to guild tables that already exist without them', async () => {
+    const schemaName = `social_upgrade_${runId}`;
+    const admin = new Pool({ connectionString: TEST_DATABASE_URL });
+    await admin.query(`CREATE SCHEMA ${schemaName}`);
+    const url = new URL(TEST_DATABASE_URL!);
+    url.searchParams.set('options', `-c search_path=${schemaName}`);
+    const repo = new DrizzlePgRepository(url.toString());
+    const indexes = ['guild_members_character_uq', 'guilds_name_lower_uq', 'guilds_tag_upper_uq'];
+    try {
+      await repo.ensureSchema();
+      for (const name of indexes) await admin.query(`DROP INDEX ${schemaName}.${name}`);
+      await repo.ensureSchema();
+      await repo.ensureSchema();
+      const { rows } = await admin.query('SELECT indexname FROM pg_indexes WHERE schemaname = $1 AND indexname = ANY($2) ORDER BY 1', [
+        schemaName,
+        indexes,
+      ]);
+      expect(rows.map((r) => r.indexname)).toEqual(indexes);
+    } finally {
+      await repo.close();
+      await admin.query(`DROP SCHEMA ${schemaName} CASCADE`);
+      await admin.end();
+    }
   });
 });

@@ -22,6 +22,8 @@ out vec4 finalColor;
 
 uniform sampler2D uTexture;
 uniform sampler2D uMaskTexture;
+uniform vec4 uInputSize;
+uniform vec4 uOutputFrame;
 uniform vec3 uColorBase;
 uniform vec3 uColorTrim;
 uniform vec3 uColorAcc;
@@ -38,7 +40,8 @@ void main() {
 
   // Un-premultiply diffuse for accurate luminance & shading math
   vec3 rgb = clamp(diff.rgb / diff.a, 0.0, 1.0);
-  vec4 m = texture(uMaskTexture, vTextureCoord);
+  // The filter input is a pooled power-of-two texture, so its UVs do not address the mask.
+  vec4 m = texture(uMaskTexture, vTextureCoord * uInputSize.xy / uOutputFrame.zw);
 
   // Nearest-neighbor discrete chroma-key ID mask (zero anti-aliased boundary bleed):
   // Pure R=Base, G=Trim, B=Acc; R+G=Hair, R+B=Skin, G+B=Eye; Black=Fixed Ink/Steel
@@ -135,7 +138,7 @@ fn mainFragment(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
     return vec4<f32>(0.0);
   }
   let rgb = clamp(diff.rgb / diff.a, vec3<f32>(0.0), vec3<f32>(1.0));
-  let m = textureSample(uMaskTexture, uMaskSampler, uv);
+  let m = textureSample(uMaskTexture, uMaskSampler, uv * gfu.uInputSize.xy / gfu.uOutputFrame.zw);
 
   let r = step(0.5, m.r);
   let g = step(0.5, m.g);

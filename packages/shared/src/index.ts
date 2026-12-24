@@ -6,3 +6,5 @@ export * from './combat/stats.js';
 export * from './combat/engine.js';
 export * from './data/preview-catalog.js';
 export * from './data/world-catalog.js';
+export * from './data/requirements.js';
+export * from './data/social.js';

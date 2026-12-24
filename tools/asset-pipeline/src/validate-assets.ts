@@ -2,11 +2,19 @@
 // Checks: Zod manifest schema, SHA-256 digests, power-of-two/HD dimensions,
 // alpha channel authenticity, diffuse<->mask 1:1 alignment, extrusion padding, and Spine 4.3 slot/animation completeness.
 import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { access, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
-import { AssetManifestSchema, CANONICAL_ANIMATIONS, CANONICAL_SLOTS } from '@aethelore/shared';
+import {
+  AssetManifestSchema,
+  CANONICAL_ANIMATIONS,
+  CANONICAL_SLOTS,
+  CITADEL_HUB_SQUARE_CELL,
+  GEAR_SET_PRESETS,
+  MONSTERS,
+  WORLD_MAPS,
+} from '@aethelore/shared';
 
 const ROOT = resolve(fileURLToPath(new URL('../../..', import.meta.url)));
 const PUBLIC_DIR = resolve(ROOT, 'apps/client/public');
@@ -24,6 +32,36 @@ async function main() {
   if (!manifest.spineVersion.startsWith('4.3.')) {
     fail(`Spine version mismatch: expected 4.3.x, got ${manifest.spineVersion}`);
   }
+
+  // Every id the game can show must have its image, both listed in the manifest and on disk.
+  const listed = new Set(
+    Object.values(manifest.bundles).flatMap((b) => b.assets.flatMap((a) => [a.src, a.maskSrc])),
+  );
+  const required = new Map<string, string>();
+  for (const id of Object.keys(MONSTERS)) required.set(`/assets/entities/${id}.webp`, `monster ${id}`);
+  for (const [mapId, map] of Object.entries(WORLD_MAPS)) {
+    for (const cell of Object.values(map.cells)) {
+      for (const npc of cell.npcs ?? []) required.set(`/assets/entities/${npc.id}.webp`, `NPC ${npc.id}`);
+    }
+    const layers =
+      mapId === 'citadel-hub'
+        ? CITADEL_HUB_SQUARE_CELL.parallaxLayers.map((l) => l.src.split('/').pop()!)
+        : ['l0_sky.webp', 'l1_far.webp', 'l2_mid.webp', 'l3_ground.webp', 'l4_atmo.webp'];
+    for (const file of layers) required.set(`/assets/maps/${mapId}/${file}`, `map ${mapId}`);
+  }
+  for (const { heroKey } of Object.values(GEAR_SET_PRESETS)) {
+    for (const file of ['diffuse.png', 'mask.png', 'full.webp', 'portrait.webp']) {
+      required.set(`/assets/heroes/${heroKey}_${file}`, `hero set ${heroKey}`);
+    }
+  }
+  const missing: string[] = [];
+  for (const [src, owner] of required) {
+    const onDisk = await access(resolve(PUBLIC_DIR, src.slice(1))).then(() => true, () => false);
+    if (!onDisk) missing.push(`${owner}: ${src} not on disk`);
+    else if (!listed.has(src)) missing.push(`${owner}: ${src} not in manifest`);
+  }
+  if (missing.length) fail(`${missing.length} missing image(s)\n  ${missing.join('\n  ')}`);
+  console.log(`  PASS [catalog]: ${required.size} images required by monsters, NPCs, maps and hero sets`);
 
   let checkedFiles = 0;
 

@@ -12,6 +12,7 @@ import {
   type CellDef,
 } from '@aethelore/shared';
 import { loadHeroAssetBundle, SpinePaperDollRig, type HeroAssetBundle } from '../spine/paperdoll-rig.js';
+import { playSkillVfx, type Pt } from './skill-vfx.js';
 import { VfxEngine, type DamageKind } from './vfx-engine.js';
 import { assetCache } from './asset-cache.js';
 import {
@@ -42,32 +43,6 @@ function parallaxPathsForMap(mapId: string): string[] {
     `/assets/maps/${mapId}/l2_mid.webp`,
     `/assets/maps/${mapId}/l3_ground.webp`,
     `/assets/maps/${mapId}/l4_atmo.webp`,
-  ];
-}
-
-function lightsForBiome(mapId: string): CellDef['lights'] {
-  if (mapId === 'citadel-hub') return CITADEL_HUB_SQUARE_CELL.lights;
-  if (mapId === 'oakwood-trail') {
-    return [
-      { id: 'sun1', x: 520, y: 260, radius: 340, color: '#fff4b8', intensity: 0.45, flicker: false },
-      { id: 'sun2', x: 1120, y: 290, radius: 320, color: '#baff9e', intensity: 0.35, flicker: true },
-    ];
-  }
-  if (mapId === 'sunspire-keep') {
-    return [
-      { id: 'gold1', x: 460, y: 310, radius: 320, color: '#ffe082', intensity: 0.45, flicker: false },
-      { id: 'gold2', x: 1160, y: 310, radius: 340, color: '#8be8ff', intensity: 0.4, flicker: false },
-    ];
-  }
-  if (mapId === 'dreadkeep') {
-    return [
-      { id: 'crypt1', x: 420, y: 400, radius: 280, color: '#a855f7', intensity: 0.55, flicker: true },
-      { id: 'crypt2', x: 1180, y: 400, radius: 280, color: '#c084fc', intensity: 0.55, flicker: true },
-    ];
-  }
-  return [
-    { id: 'rift1', x: 800, y: 320, radius: 420, color: '#ff3b9a', intensity: 0.65, flicker: true },
-    { id: 'rift2', x: 1180, y: 480, radius: 310, color: '#a855f7', intensity: 0.55, flicker: true },
   ];
 }
 
@@ -115,8 +90,6 @@ export class WorldScene {
       height: VIEW_H,
       background: '#111524',
       antialias: true,
-      resolution: Math.min(window.devicePixelRatio || 1, 2),
-      autoDensity: true,
       preference: 'webgl',
     });
 
@@ -132,6 +105,15 @@ export class WorldScene {
     app.canvas.style.display = 'block';
     containerEl.appendChild(app.canvas);
     app.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    // The canvas is stretched to the window, so draw at the window's pixel count or text looks blurred
+    const sizeObserver = new ResizeObserver(() => {
+      const stretch = Math.max(containerEl.clientWidth / VIEW_W, containerEl.clientHeight / VIEW_H);
+      const resolution = Math.min(2, Math.max(1, stretch * (window.devicePixelRatio || 1)));
+      if (resolution !== app.renderer.resolution) app.renderer.resize(VIEW_W, VIEW_H, resolution);
+    });
+    sizeObserver.observe(containerEl);
+    this.unsubs.push(() => sizeObserver.disconnect());
 
     // Instrument WebGL drawElements/drawArrays for live draw-call telemetry (zero render overhead)
     const gl = (app.renderer as unknown as { gl?: WebGL2RenderingContext }).gl;
@@ -179,12 +161,11 @@ export class WorldScene {
     );
     app.stage.addChild(this.cameraRoot);
 
-    // Click-to-move ground plane
-    const hitArea = new Graphics().rect(0, 0, STAGE_W, STAGE_H).fill({ color: 0, alpha: 0.001 });
+    // Click-to-move ground plane, under everything else so NPCs and doors get their own clicks
+    const hitArea = new Graphics().rect(0, 0, VIEW_W, VIEW_H).fill({ color: 0, alpha: 0.001 });
     hitArea.eventMode = 'static';
     hitArea.cursor = 'crosshair';
-    hitArea.zIndex = -1000;
-    this.entitiesLayer.addChild(hitArea);
+    app.stage.addChildAt(hitArea, 0);
 
     const marker = new Graphics();
     marker.visible = false;
@@ -394,7 +375,7 @@ export class WorldScene {
         this.vfx.destroy();
         this.vfx = new VfxEngine(this.app.renderer, {
           ...CITADEL_HUB_SQUARE_CELL,
-          lights: lightsForBiome(mapId),
+          lights: WORLD_MAPS[mapId]?.lights ?? [],
         });
         this.cameraRoot.addChildAt(this.vfx.lightLayer, 1);
         this.cameraRoot.addChildAt(this.vfx.fxLayer, 5);
@@ -404,7 +385,8 @@ export class WorldScene {
 
     // Rebuild interactive NPCs & Exit Portals for active Cell
     this.propsLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
-    const cellDef = WORLD_MAPS[mapId]?.cells[cellId];
+    // The cell can change while the backdrop loads, so cellId may be stale here
+    const cellDef = WORLD_MAPS[mapId]?.cells[this.activeCellId];
     if (!cellDef) return;
 
     for (const npc of cellDef.npcs) {
@@ -442,16 +424,18 @@ export class WorldScene {
     }
 
     const lerp = 1 - Math.exp(-12 * dt);
+    const blocked = useGameStore.getState().social?.blocked ?? [];
     for (const [sid, p] of Object.entries(players)) {
       let vis = this.playerVisuals.get(sid);
       const appKey = JSON.stringify(p.appearance);
+      const isMe = sid === mySessionId;
+      const label = `${p.guildTag ? `[${p.guildTag}] ` : ''}${p.name}${isMe ? ' (You)' : ''}`;
 
       if (!vis) {
-        const isMe = sid === mySessionId;
         const rig = new SpinePaperDollRig(
           this.bundle,
           this.app.renderer,
-          isMe ? `${p.name} (You)` : p.name,
+          label,
           p.appearance,
           isMe,
         );
@@ -474,6 +458,7 @@ export class WorldScene {
           vis.appearanceKey = appKey;
           vis.rig.applyAppearance(p.appearance);
         }
+        vis.rig.setName(label);
         vis.x += (p.x - vis.x) * lerp;
         vis.y += (p.y - vis.y) * lerp;
         vis.rig.root.position.set(vis.x, vis.y);
@@ -481,18 +466,21 @@ export class WorldScene {
         vis.rig.setFacing(p.facing);
 
         const moving = Math.hypot(p.x - vis.x, p.y - vis.y) > 4;
+        // The emote is in the shared room state, so hiding a blocked player's has to happen here
+        const hidden = p.anim.startsWith('emote_') && blocked.some((b) => b.characterId === p.characterId);
+        const anim = hidden ? 'idle' : p.anim;
         if (p.dead) {
           if (vis.lastAnim !== 'death') {
             vis.rig.playAnimation('death', false);
             vis.lastAnim = 'death';
           }
-        } else if (p.anim !== vis.lastAnim && p.anim !== 'idle' && p.anim !== 'run') {
-          const isLoopEmote = p.anim === 'emote_dance';
-          vis.rig.playAnimation(p.anim as CanonicalAnimation, isLoopEmote);
-          vis.lastAnim = p.anim;
+        } else if (anim !== vis.lastAnim && anim !== 'idle' && anim !== 'run') {
+          const isLoopEmote = anim === 'emote_dance';
+          vis.rig.playAnimation(anim as CanonicalAnimation, isLoopEmote);
+          vis.lastAnim = anim;
         } else {
           vis.rig.setBaseLoop(moving ? 'run' : 'idle');
-          if (p.anim === 'idle' || p.anim === 'run') vis.lastAnim = p.anim;
+          if (anim === 'idle' || anim === 'run') vis.lastAnim = anim;
         }
       }
 
@@ -588,63 +576,79 @@ export class WorldScene {
     const dstPlayer = this.playerVisuals.get(ev.targetId);
     const dstMonster = this.monsterVisuals.get(ev.targetId);
 
-    if (srcMonster && (ev.kind === 'damage' || ev.kind === 'crit')) {
-      srcMonster.triggerAttack();
+    const to: Pt | undefined = dstMonster ? { x: dstMonster.root.x, y: dstMonster.root.y } : dstPlayer ? { x: dstPlayer.x, y: dstPlayer.y } : undefined;
+    if (srcMonster && (ev.kind === 'damage' || ev.kind === 'crit' || ev.kind === 'dodge')) {
+      srcMonster.triggerAttack(to ? (to.x >= srcMonster.root.x ? 1 : -1) : undefined);
     }
-
-    const tx = dstMonster ? dstMonster.root.x : dstPlayer ? dstPlayer.x : 800;
-    const ty = dstMonster ? dstMonster.root.y : dstPlayer ? dstPlayer.y : 600;
+    const tx = to?.x ?? 800;
+    const ty = to?.y ?? 600;
 
     if (srcPlayer && ev.anim) {
       srcPlayer.rig.playAnimation(ev.anim as CanonicalAnimation, false);
     }
 
+    // Seconds until the effect reaches the target; reaction and number wait for it
+    let impact = 0;
     if (ev.vfx) {
-      if (ev.vfx.includes('slash') || ev.vfx.includes('cleave')) {
+      const played = playSkillVfx(this.vfx, {
+        vfx: ev.vfx,
+        kind: ev.kind,
+        sourceId: ev.sourceId,
+        targetId: ev.targetId,
+        anim: ev.anim,
+        crit: ev.crit,
+        classId: useGameStore.getState().players[ev.sourceId]?.classId,
+        from: srcPlayer ? { x: srcPlayer.x, y: srcPlayer.y } : srcMonster ? { x: srcMonster.root.x, y: srcMonster.root.y } : undefined,
+        to,
+        facing: srcPlayer?.rig.getFacing(),
+        follow: () => this.playerVisuals.get(ev.targetId),
+      });
+      if (played !== null) {
+        impact = played;
+      } else if (ev.vfx.includes('slash') || ev.vfx.includes('cleave')) {
         const sx = srcPlayer ? srcPlayer.x : tx - 80;
         const sy = srcPlayer ? srcPlayer.y : ty;
         const facing = srcPlayer ? srcPlayer.rig.getFacing() : 1;
-        this.vfx.spawnSlashRibbon(sx, sy, facing, ev.vfx === 'crimson_cleave' ? '#ff5266' : '#ffd466', ev.crit ? 1.35 : 1.0);
+        this.vfx.spawnSlashRibbon(sx, sy, facing, '#ffd466', ev.crit ? 1.35 : 1.0);
       } else {
         const colMap: Record<string, string> = {
-          fireball: '#ff7a33',
-          ice_shard: '#70e2ff',
-          venom: '#a855f7',
-          holy_heal: '#5cffa1',
-          holy_nova: '#ffe066',
-          explosion: '#ff52a8',
+          water_burst: '#3fb8ff',
+          sand_burst: '#e8b85a',
         };
         this.vfx.spawnSpellBurst(tx, ty, colMap[ev.vfx] ?? '#66eaff');
       }
     }
 
-    if (ev.kind === 'crit') {
-      this.vfx.triggerHitStop(0.042);
-      this.vfx.addTrauma(0.55);
-      dstMonster?.triggerHit();
-      dstPlayer?.rig.triggerHitFlash();
-    } else if (ev.kind === 'damage') {
-      dstMonster?.triggerHit();
-      dstPlayer?.rig.triggerHitFlash();
-    }
+    const vfx = this.vfx;
+    vfx.after(impact, () => {
+      // Looked up again: either side may have left the cell while the effect travelled
+      if (ev.kind === 'crit' || ev.kind === 'damage') {
+        if (ev.kind === 'crit') {
+          vfx.triggerHitStop(0.042);
+          vfx.addTrauma(0.55);
+        }
+        this.monsterVisuals.get(ev.targetId)?.triggerHit();
+        this.playerVisuals.get(ev.targetId)?.rig.triggerHitFlash();
+      }
 
-    const numKind: DamageKind | null =
-      ev.kind === 'damage'
-        ? 'normal'
-        : ev.kind === 'crit'
-          ? 'crit'
-          : ev.kind === 'heal'
-            ? 'heal'
-            : ev.kind === 'dot'
-              ? 'dot'
-              : ev.kind === 'mana'
-                ? 'mana'
-                : ev.kind === 'dodge'
-                  ? 'dodge'
-                  : null;
-    if (numKind) {
-      this.vfx.spawnDamageNumber(tx, ty, numKind, ev.amount);
-    }
+      const numKind: DamageKind | null =
+        ev.kind === 'damage'
+          ? 'normal'
+          : ev.kind === 'crit'
+            ? 'crit'
+            : ev.kind === 'heal'
+              ? 'heal'
+              : ev.kind === 'dot'
+                ? 'dot'
+                : ev.kind === 'mana'
+                  ? 'mana'
+                  : ev.kind === 'dodge'
+                    ? 'dodge'
+                    : null;
+      if (numKind) {
+        vfx.spawnDamageNumber(tx, ty, numKind, ev.amount);
+      }
+    });
   }
 
   destroy(): void {

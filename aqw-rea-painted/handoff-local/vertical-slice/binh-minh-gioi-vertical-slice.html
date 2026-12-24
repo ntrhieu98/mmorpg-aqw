@@ -1,0 +1,1233 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:,">
+<title>Bình Minh Giới — Vertical Slice</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;700;800&family=Playfair+Display:wght@700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --sun:#F2B25C; --crimson:#9E2B25; --ivory:#F3E9D2; --sky:#7FB2D9;
+  --leaf:#5F7D3A; --stone:#B99B78; --plum:#4A3550; --ink:#241722;
+  --panel:#2c1e2e; --panel2:#3a2740; --line:#8a6a3b; --gold:#e8b34b;
+  --hp:#c93b2e; --mp:#3d7fc4; --xp:#7fae3f;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:#1a101d;color:var(--ivory);font-family:"Be Vietnam Pro",system-ui,sans-serif;overflow:hidden;
+  padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))}
+button{font-family:inherit;cursor:pointer;min-height:36px}
+#app{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
+/* ---------- header ---------- */
+header{display:flex;align-items:center;gap:10px;padding:7px 10px;background:linear-gradient(180deg,#3a2740,#2a1b30);
+  border-bottom:2px solid var(--line);z-index:30;flex-wrap:wrap}
+.brand{font-family:"Playfair Display",serif;font-weight:800;font-size:19px;color:var(--sun);letter-spacing:.02em;white-space:nowrap}
+.brand small{display:block;font-family:"Be Vietnam Pro",sans-serif;font-size:9.5px;font-weight:600;color:#cdb894;letter-spacing:.08em;margin-top:2px}
+.hud{display:flex;align-items:center;gap:10px;flex:1;min-width:230px}
+.lvl{background:radial-gradient(circle at 35% 30%,#f7cf8a,#c98a2e);color:#3a2405;font-weight:800;border-radius:50%;
+  width:42px;height:42px;display:grid;place-items:center;border:2px solid #7c5518;font-size:15px;flex:none;line-height:1}
+.lvl small{font-size:8px;display:block;text-align:center}
+.bars{flex:1;max-width:340px;display:grid;gap:3px}
+.bar{position:relative;height:14px;background:#170d1a;border:1px solid #6d5230;border-radius:7px;overflow:hidden}
+.bar i{position:absolute;inset:0;width:100%;transform-origin:left;transition:transform .18s}
+.bar.hp i{background:linear-gradient(180deg,#e86a55,var(--hp))}
+.bar.mp i{background:linear-gradient(180deg,#6db3e8,var(--mp))}
+.bar.xp{height:8px}.bar.xp i{background:linear-gradient(180deg,#b7dd7e,var(--xp))}
+.bar span{position:absolute;inset:0;display:grid;place-items:center;font-size:10px;font-weight:700;text-shadow:0 1px 2px #000}
+.chip{display:flex;align-items:center;gap:6px;background:#1d1222;border:1px solid #6d5230;border-radius:999px;
+  padding:5px 11px;font-weight:700;font-size:13px;white-space:nowrap}
+.chip svg{width:16px;height:16px}
+nav{display:flex;gap:6px;margin-left:auto}
+nav button{background:linear-gradient(180deg,#5a3a28,#43301f);color:var(--ivory);border:1px solid var(--line);
+  border-radius:9px;padding:7px 12px;font-weight:700;font-size:13px;display:flex;align-items:center;gap:6px}
+nav button:hover,nav button:focus-visible{border-color:var(--sun);color:var(--sun)}
+nav button svg{width:16px;height:16px}
+/* ---------- stage ---------- */
+#stage{position:relative;flex:1;min-height:0;background:#201327;overflow:hidden}
+canvas#game{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#quest{position:absolute;top:10px;left:10px;background:rgba(36,20,38,.82);border:1px solid var(--line);
+  border-radius:11px;padding:8px 12px;max-width:min(320px,72vw);backdrop-filter:blur(3px);z-index:5}
+#quest b{color:var(--sun);font-size:12px;letter-spacing:.05em;text-transform:uppercase}
+#quest p{margin:2px 0 0;font-size:13.5px;font-weight:600;line-height:1.35}
+#roomTag{position:absolute;top:10px;right:10px;background:rgba(36,20,38,.82);border:1px solid var(--line);
+  border-radius:999px;padding:6px 14px;font-family:"Playfair Display",serif;font-weight:700;color:var(--ivory);z-index:5;font-size:15px}
+#bossBar{position:absolute;top:118px;left:50%;transform:translateX(-50%);width:min(560px,86vw);z-index:5;display:none;text-align:center}
+#bossBar .name{font-family:"Playfair Display",serif;font-weight:800;font-size:18px;color:#ffd9a0;text-shadow:0 2px 6px #000}
+#bossBar .track{height:16px;background:rgba(20,8,16,.85);border:1px solid #a33;border-radius:8px;overflow:hidden;margin-top:3px}
+#bossBar .fill{height:100%;background:linear-gradient(180deg,#e86a55,#8f1f16);transition:width .15s}
+#bossBar.phase2 .fill{background:linear-gradient(180deg,#c77dff,#6d28a8)}
+#toasts{position:absolute;left:50%;bottom:150px;transform:translateX(-50%);z-index:6;display:grid;gap:5px;justify-items:center;pointer-events:none;width:max-content;max-width:94vw}
+.toast{background:rgba(36,20,38,.92);border:1px solid var(--gold);color:var(--ivory);border-radius:9px;
+  padding:7px 14px;font-size:13.5px;font-weight:600;animation:tin .25s ease-out;text-align:center}
+.toast.loot{border-color:#7fae3f}.toast.warn{border-color:#c93b2e}
+@keyframes tin{from{opacity:0;transform:translateY(8px)}to{opacity:1}}
+/* ---------- control bar ---------- */
+#controls{display:flex;align-items:center;gap:8px;padding:8px 10px calc(8px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+  background:linear-gradient(0deg,#241722,#33203a);border-top:2px solid var(--line);z-index:30}
+.moveBtns{display:flex;gap:6px}
+.round{width:54px;height:54px;border-radius:50%;border:2px solid var(--line);background:radial-gradient(circle at 35% 30%,#5a3d63,#33203a);
+  color:var(--ivory);display:grid;place-items:center;touch-action:none;user-select:none}
+.round:active{border-color:var(--sun);color:var(--sun)}
+.round svg{width:24px;height:24px}
+#hint{flex:1;text-align:center;font-size:12px;color:#cdb894;line-height:1.45;min-width:0}
+.skills{display:flex;gap:7px;margin-left:auto}
+.skill{position:relative;width:60px;height:60px;border-radius:13px;border:2px solid var(--line);color:#fff;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:2px;overflow:hidden}
+.skill svg{width:23px;height:23px;filter:drop-shadow(0 1px 2px #000)}
+.skill small{font-size:8.5px;font-weight:700;line-height:1.05;text-align:center;text-shadow:0 1px 2px #000}
+.skill .key{position:absolute;top:2px;left:5px;font-size:10px;font-weight:800;color:#ffe9b8;text-shadow:0 1px 2px #000}
+.skill .cd{position:absolute;left:0;right:0;bottom:0;background:rgba(10,5,14,.72);height:0%}
+.skill .mana{position:absolute;top:2px;right:5px;font-size:9.5px;font-weight:800;color:#a9d6ff;text-shadow:0 1px 2px #000}
+.skill:disabled{filter:grayscale(.55) brightness(.75);cursor:default}
+.skill.atk{background:radial-gradient(circle at 35% 30%,#b8542f,#7c2d1c);width:66px;height:66px;border-radius:50%}
+/* ---------- panels ---------- */
+#scrim{position:absolute;inset:0;background:rgba(12,6,16,.55);z-index:40;display:none}
+.panel{position:absolute;top:0;right:0;bottom:0;width:min(430px,96vw);background:linear-gradient(180deg,var(--panel2),var(--panel));
+  border-left:2px solid var(--line);z-index:41;transform:translateX(105%);transition:transform .25s ease,visibility .25s;display:flex;flex-direction:column;visibility:hidden}
+.panel.open{transform:none;visibility:visible}
+.panel header{padding:13px 16px;border-bottom:1px solid var(--line);background:none;flex-wrap:nowrap}
+.panel h2{margin:0;font-family:"Playfair Display",serif;font-size:21px;color:var(--sun);flex:1}
+.panel .close{background:none;border:1px solid var(--line);color:var(--ivory);border-radius:8px;width:38px;font-size:17px}
+.panel .body{overflow-y:auto;padding:13px 16px 22px;flex:1}
+.panel p.note{font-size:12.5px;color:#d8c49c;line-height:1.55}
+.classCard{display:flex;gap:12px;width:100%;text-align:left;background:#241722;border:1.5px solid #5d4630;border-radius:13px;
+  padding:12px;color:var(--ivory);margin-bottom:10px;align-items:flex-start}
+.classCard.active{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold) inset}
+.classCard .sw{width:46px;height:46px;border-radius:11px;flex:none;border:2px solid rgba(255,255,255,.35)}
+.classCard b{font-size:15.5px}.classCard .role{color:var(--sun);font-size:12px;font-weight:700}
+.classCard ul{margin:5px 0 0;padding-left:16px;font-size:12.5px;color:#e6d7b8;line-height:1.5}
+.tools{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:11px}
+.tools input,.tools select{flex:1;min-width:120px;background:#1d1222;color:var(--ivory);border:1px solid #6d5230;
+  border-radius:9px;padding:8px 10px;font-family:inherit;font-size:13.5px;min-height:38px}
+.item{display:flex;gap:10px;background:#241722;border:1px solid #5d4630;border-radius:12px;padding:10px;margin-bottom:8px;align-items:center}
+.item .sw{width:42px;height:42px;border-radius:10px;flex:none;display:grid;place-items:center;border:2px solid rgba(255,255,255,.3)}
+.item .sw svg{width:24px;height:24px;color:rgba(20,10,20,.75)}
+.item .info{flex:1;min-width:0}
+.item .nm{font-weight:700;font-size:13.5px;line-height:1.3}
+.item .meta{font-size:11.5px;color:#cdb894;line-height:1.45;margin-top:2px}
+.item .act{display:grid;gap:5px}
+.item button{border-radius:8px;border:1px solid var(--line);background:#43301f;color:var(--ivory);
+  font-weight:700;font-size:12px;padding:6px 11px;white-space:nowrap}
+.item button.primary{background:linear-gradient(180deg,#a8432a,#7c2d1c);border-color:#d98a5a}
+.item button:disabled{opacity:.45;cursor:default}
+.rar-common{color:#d8d8d8}.rar-uncommon{color:#8fd16a}.rar-rare{color:#6db3e8}
+.rar-epic{color:#c77dff}.rar-legendary{color:#ffb84d}.rar-mythic{color:#ff6b9d}
+.slots{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-bottom:13px}
+.slot{background:#1d1222;border:1px dashed #6d5230;border-radius:10px;padding:8px 10px;font-size:12px}
+.slot b{display:block;color:var(--sun);font-size:11px;text-transform:uppercase;letter-spacing:.05em}
+.slot span{color:#e6d7b8;line-height:1.35;display:block;margin-top:2px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-bottom:13px}
+.stats div{background:#1d1222;border:1px solid #5d4630;border-radius:10px;padding:8px;text-align:center}
+.stats b{display:block;font-size:17px;color:var(--sun)}.stats span{font-size:11px;color:#cdb894}
+.empty{border:1.5px dashed #6d5230;border-radius:12px;padding:22px;text-align:center;color:#cdb894;font-size:13.5px;line-height:1.6}
+textarea{width:100%;min-height:74px;background:#1d1222;color:var(--ivory);border:1px solid #6d5230;border-radius:10px;
+  padding:9px;font-family:ui-monospace,monospace;font-size:11px}
+.btnRow{display:flex;gap:7px;margin:9px 0;flex-wrap:wrap}
+.btnRow button{background:#43301f;border:1px solid var(--line);color:var(--ivory);border-radius:9px;padding:8px 14px;font-weight:700}
+kbd{background:#170d1a;border:1px solid #6d5230;border-bottom-width:2px;border-radius:5px;padding:0 6px;font-family:inherit;font-size:11.5px}
+@media (max-width:760px){
+  .brand{display:none}
+  #hint{display:none}
+  .skill{width:43px;height:54px}.skill.atk{width:50px;height:54px;border-radius:13px}
+  .skill small{font-size:7.5px}.skill svg{width:19px;height:19px}
+  .round{width:43px;height:50px;border-radius:13px}
+  #controls{gap:5px;padding-left:6px;padding-right:6px}
+  .skills{gap:4px}.moveBtns{gap:4px}
+  #classChip{display:none}
+  .lvl{width:36px;height:36px}
+  nav button{padding:7px 9px;font-size:12.5px}
+  nav button .lbl{display:none}
+  .bars{max-width:none}
+  #quest{top:8px;left:8px;padding:6px 10px}#quest p{font-size:12.5px}
+  #roomTag{font-size:13px;padding:5px 11px}
+  #toasts{bottom:auto;top:132px}
+}
+@media (prefers-reduced-motion:reduce){.toast{animation:none}.panel{transition:none}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="brand">Bình Minh Giới<small>VERTICAL SLICE · LOCAL 1 NGƯỜI</small></div>
+    <div class="hud">
+      <div class="lvl" title="Cấp nhân vật"><div><span id="lvlNum">1</span><small>CẤP</small></div></div>
+      <div class="bars">
+        <div class="bar hp"><i id="hpFill"></i><span id="hpText"></span></div>
+        <div class="bar mp"><i id="mpFill"></i><span id="mpText"></span></div>
+        <div class="bar xp"><i id="xpFill"></i></div>
+      </div>
+      <div class="chip" title="Vàng"><svg viewBox="0 0 24 24" fill="#e8b34b"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5.5" fill="none" stroke="#8a5a10" stroke-width="1.6"/></svg><span id="goldNum">0</span></div>
+      <div class="chip" id="classChip" title="Class hiện tại (giáp là class)"></div>
+    </div>
+    <nav>
+      <button id="btnClass" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l7 3v5c0 5-3.5 8-7 10-3.5-2-7-5-7-10V6z"/></svg><span class="lbl">Đổi Class</span></button>
+      <button id="btnBag" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 8h14l-1.5 12h-11z"/><path d="M9 8a3 3 0 016 0"/></svg><span class="lbl">Túi đồ</span><span id="bagCount"></span></button>
+      <button id="btnShop" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 10l1.5-5h13L20 10M4 10h16M5 10v10h14V10M9 20v-6h6v6"/></svg><span class="lbl">Cửa hàng</span></button>
+      <button id="btnHelp" type="button" aria-label="Hướng dẫn và lưu tiến độ"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5A2.5 2.5 0 1112 12v2M12 17h.01"/></svg></button>
+    </nav>
+  </header>
+
+  <div id="stage">
+    <canvas id="game" aria-label="Màn hình game Bình Minh Giới"></canvas>
+    <div id="quest"><b>Nhiệm vụ</b><p id="questText"></p></div>
+    <div id="roomTag"></div>
+    <div id="bossBar"><div class="name" id="bossName">Hiệp Sĩ Xương</div><div class="track"><div class="fill" id="bossFill"></div></div></div>
+    <div id="toasts" aria-live="polite"></div>
+
+    <div id="scrim"></div>
+
+    <section class="panel" id="panelClass" aria-label="Đổi class">
+      <header><h2>Giáp là Class</h2><button class="close" data-close type="button" aria-label="Đóng">✕</button></header>
+      <div class="body">
+        <p class="note">Mặc bộ giáp nào, dùng 4 skill của class đó. Đổi 1 chạm, tạo hình và vũ khí đổi theo. Đồ thời trang trong túi vẫn giữ nguyên.</p>
+        <div id="classList"></div>
+      </div>
+    </section>
+
+    <section class="panel" id="panelBag" aria-label="Túi đồ">
+      <header><h2>Túi đồ</h2><button class="close" data-close type="button" aria-label="Đóng">✕</button></header>
+      <div class="body">
+        <div class="stats" id="statBox"></div>
+        <div class="slots" id="slotBox"></div>
+        <div class="tools">
+          <input id="bagSearch" type="search" placeholder="Tìm món đồ…" aria-label="Tìm trong túi">
+          <select id="bagFilter" aria-label="Lọc hạng mục">
+            <option value="">Mọi hạng mục</option><option value="weapons">Vũ khí</option><option value="armors">Giáp</option>
+            <option value="helmets_hoods">Mũ</option><option value="capes_back">Cape / Cánh</option><option value="pets">Pet</option>
+            <option value="necklaces">Dây chuyền</option><option value="grounds">Hào quang</option><option value="misc">Đồ linh tinh</option>
+          </select>
+        </div>
+        <div id="bagList"></div>
+        <p class="note">Đồ trong slice là mẫu rút từ catalog gốc 100.000 món (giữ nguyên id, tên, độ hiếm, chỉ số, palette). Đồ sức mạnh cộng chỉ số thật; đồ thời trang đổi màu tạo hình nhân vật.</p>
+      </div>
+    </section>
+
+    <section class="panel" id="panelShop" aria-label="Cửa hàng">
+      <header><h2>Tiệm của Thương Nhân Lão Hạc</h2><button class="close" data-close type="button" aria-label="Đóng">✕</button></header>
+      <div class="body">
+        <p class="note" id="shopNote"></p>
+        <div class="tools">
+          <input id="shopSearch" type="search" placeholder="Tìm món đồ…" aria-label="Tìm trong cửa hàng">
+          <select id="shopFilter" aria-label="Lọc hạng mục cửa hàng">
+            <option value="">Mọi hạng mục</option><option value="weapons">Vũ khí</option><option value="armors">Giáp</option>
+            <option value="helmets_hoods">Mũ</option><option value="capes_back">Cape / Cánh</option><option value="pets">Pet</option>
+            <option value="necklaces">Dây chuyền</option><option value="grounds">Hào quang</option><option value="misc">Đồ linh tinh</option>
+          </select>
+        </div>
+        <div id="shopList"></div>
+      </div>
+    </section>
+
+    <section class="panel" id="panelHelp" aria-label="Hướng dẫn">
+      <header><h2>Hướng dẫn &amp; tiến độ</h2><button class="close" data-close type="button" aria-label="Đóng">✕</button></header>
+      <div class="body">
+        <p class="note">
+          <kbd>A</kbd>/<kbd>D</kbd> hoặc <kbd>←</kbd>/<kbd>→</kbd> di chuyển · chạm đất để đi tới · chạm quái để tiến lại đánh.<br>
+          <kbd>J</kbd>/<kbd>Space</kbd> đánh thường · <kbd>1</kbd>–<kbd>4</kbd> skill · <kbd>C</kbd> đổi class · <kbd>B</kbd> túi đồ.<br>
+          Đi hết mép trái/phải phòng để qua cổng sang phòng bên. Chết hồi sinh đầu phòng, không mất đồ.
+        </p>
+        <p class="note">Vòng lặp slice: nhận nhiệm vụ ở Thành Bình Minh → farm lính xương ở Đồng Cỏ Xương Trắng và Rừng Chiều Tà → mua/mặc đồ → hạ Hiệp Sĩ Xương trong Đấu Trường. Boss dưới 30% máu vào phase 2 lửa tím: nhanh và mạnh hơn, nhớ né vùng đỏ dưới đất.</p>
+        <p class="note"><b>Lưu tiến độ:</b> bản slice chạy trong phiên này; xuất mã lưu để giữ cấp, vàng, túi đồ, đồ đang mặc và nhiệm vụ, rồi dán lại khi chơi tiếp.</p>
+        <textarea id="saveCode" placeholder="Mã lưu sẽ hiện ở đây…" aria-label="Mã lưu tiến độ"></textarea>
+        <div class="btnRow">
+          <button id="btnExport" type="button">Xuất mã lưu</button>
+          <button id="btnCopySave" type="button">Sao chép mã</button>
+          <button id="btnImport" type="button">Nhập mã lưu</button>
+          <button id="btnReset" type="button">Chơi lại từ đầu</button>
+        </div>
+        <p class="note">Giới hạn bản slice: local một người, chưa online; nhân vật/quái/map vẽ bằng code theo phong cách B painted ấm chiều, chưa phải sprite painted cắt lớp production; items là mẫu 168 món cấp thấp rút từ catalog 100.000, chưa nạp toàn bộ.</p>
+      </div>
+    </section>
+  </div>
+
+  <div id="controls">
+    <div class="moveBtns">
+      <button class="round" id="btnLeft" type="button" aria-label="Đi trái"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <button class="round" id="btnRight" type="button" aria-label="Đi phải"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M9 5l7 7-7 7"/></svg></button>
+    </div>
+    <div id="hint">A/D di chuyển · J đánh · 1–4 skill · chạm quái để khóa mục tiêu<br>Qua cổng ở hai đầu phòng để sang khu vực bên</div>
+    <div class="skills" id="skillBar"></div>
+  </div>
+</div>
+<script>
+"use strict";
+/* ================= DATA: mẫu items rút từ catalog 100.000 ================= */
+var ITEMS = [{"id":"item-20210","name_vi":"Rìu Lụa Tiên Lam Ngọc Tinh Xảo Vô Song","category":"weapons","subtype_vi":"Rìu","slot":"weapon","level_req":7,"rarity":"common","rarity_vi":"Thường","fashion_only":false,"stats":{"power":25,"str":5,"int":5,"dex":11,"end":7,"luck":2},"damage_min":20,"damage_max":31,"price_gold":197,"sellback_gold":49,"palette":"#1A5276","theme_vi":"Lam Ngọc","art_template":"weapons/axe/19"},{"id":"item-70619","name_vi":"Kiếm Xương Cổ Thiên Thần Thanh Nhã U Ám","category":"weapons","subtype_vi":"Kiếm","slot":"weapon","level_req":10,"rarity":"common","rarity_vi":"Thường","fashion_only":false,"stats":{"power":32,"str":5,"int":11,"dex":5,"end":9,"luck":1},"damage_min":26,"damage_max":40,"price_gold":350,"sellback_gold":87,"palette":"#F9E79F","theme_vi":"Thiên Thần","art_template":"weapons/sword/58"},{"id":"item-89332","name_vi":"Găng Tay Chiến Bạc Sấm Sét U Tối Tận Thế","category":"weapons","subtype_vi":"Găng Tay Chiến","slot":"weapon","level_req":2,"rarity":"common","rarity_vi":"Thường","fashion_only":false,"stats":{"power":14,"str":3,"int":4,"dex":3,"end":4,"luck":1},"damage_min":11,"damage_max":18,"price_gold":62,"sellback_gold":15,"palette":"#F7DC6F","theme_vi":"Sấm Sét","art_template":"weapons/gauntlet/46"},{"id":"item-93056","name_vi":"Găng Tay Chiến Pha Lê Sa Mạc Thanh Nhã Bất Diệt","category":"weapons","subtype_vi":"Găng Tay Chiến","slot":"weapon","level_req":11,"rarity":"rare","rarity_vi":"Hiếm","fashion_only":false,"stats":{"power":46,"str":14,"int":19,"dex":18,"end":18,"luck":8},"damage_min":37,"damage_max":58,"price_gold":557,"sellback_gold":139,"palette":"#D4AC0D","theme_vi":"Sa Mạc","art_template":"weapons/gauntlet/23"},{"id":"item-49787","name_vi":"Súng Ngắn Hắc Diện Thạch Biển Sâu Sơn Lâm Bất Diệt","category":"weapons","subtype_vi":"Súng Ngắn","slot":"weapon","level_req":10,"rarity":"uncommon","rarity_vi":"Khá","fashion_only":false,"stats":{"power":37,"str":8,"int":6,"dex":5,"end":6,"luck":1},"damage_min":30,"damage_max":46,"price_gold":402,"sellback_gold":100,"palette":"#2471A3","theme_vi":"Biển Sâu","art_template":"weapons/handgun/06"},{"id":"item-05360","name_vi":"Chùy Vàng Ngọc Bích Phúc Lành Tận Thế","category":"weapons","subtype_vi":"Chùy","slot":"weapon","level_req":5,"rarity":"epic","rarity_vi":"Sử Thi","fashion_only":false,"stats":{"power":34,"str":5,"int":14,"dex":12,"end":10,"luck":5},"damage_min":27,"damage_max":42,"price_gold":0,"sellback_gold":0,"palette":"#148F77","theme_vi":"Ngọc Bích","art_template":"weapons/mace/05"},{"id":"item-56123","name_vi":"Đũa Phép Lụa Tiên Băng Giá Đóng Băng Tận Thế","category":"weapons","subtype_vi":"Đũa Phép","slot":"weapon","level_req":7,"rarity":"common","rarity_vi":"Thường","fashion_only":false,"stats":{"power":25,"str":10,"int":6,"dex":9,"end":9,"luck":2},"damage_min":20,"damage_max":31,"price_gold":197,"sellback_gold":49,"palette":"#7FB2D9","theme_vi":"Băng Giá","art_template":"weapons/wand/35"},{"id":"item-93337","name_vi":"Găng Tay Chiến Gỗ Cổ Tương Lai Sấm Động Tối Thượng","category":"weapons","subtype_vi":"Găng Tay Chiến","slot":"weapon","level_req":3,"rarity":"common","rarity_vi":"Thường","fashion_only":false,"stats":{"power":17,"str":5,"int":4,"dex":3,"end":3,"luck":3},"damage_min":14,"damage_max":21,"price_gold":77,"sellback_gold":19,"palette":"#48C9B0","theme_vi":"Tương Lai","art_template":"weapons/gauntlet/51"},{"id":"item-30489","name_vi":"Súng Trường Da Rồng Giáng Sinh Hoang Dã Định Mệnh","category":"weapons","subtype_vi":"Súng Trường","slot":"weapon","level_req":5,"rarity":"legendary","rarity_vi":"Huyền Thoại","fashion_only":false,"stats":{"power":40,"str":13,"int":17,"dex":13,"end":12,"luck":3},"damage_min":32,"damage_max":50,"price_gold":237,"sellback_gold":59,"palette":"#C0392B","theme_vi":"Giáng Sinh","art_template":"weapons/rifle/45"},{"id":"item-00574","name_vi":"Dao Găm Bạc Băng Giá U Tối Vĩnh Hằng","category":"weapons","subtype_vi":"Dao Găm","slot":"weapon","level_req":9,"rarity":"uncommon","rarity_vi":"Khá","fashion_only":false,"stats":{"power":34,"str":14,"int":5,"dex":16,"end":11,"luck":10},"damage_min":27,"damage_max":42,"price_gold":336,"sellback_gold":84,"palette":"#7FB2D9","theme_vi":"Băng Giá","art_template":"weapons/dagger/09"},{"id":"item-00032","name_vi":"Chùy Adamant Biển Sâu Ma Mị Thiêng Liêng","category":"weapons","subtype_vi":"Chùy","slot":"weapon","level_req":10,"rarity":"common","rarity_vi":"Thường","fashion_only":false,"stats":{"power":32,"str":16,"int":5,"dex":15,"end":12,"luck":9},"damage_min":26,"damage_max":40,"price_gold":350,"sellback_gold":87,"palette":"#2471A3","theme_vi":"Biển Sâu","art_template":"weapons/mace/22"},{"id":"item-36747","name_vi":"Rìu Lụa Tiên Hồng Ngọc Bùng Nổ Cuồng Nộ","category":"weapons","subtype_vi":"Rìu","slot":"weapon","level_req":4,"rarity":"uncommon","rarity_vi":"Khá","fashion_only":false,"stats":{"power":22,"str":5,"int":6,"dex":9,"end":4,"luck":4},"damage_min":18,"damage_max":28,"price_gold":112,"sellback_gold":28,"palette":"#922B21","theme_vi":"Hồng Ngọc","art_template":"weapons/axe/48"},{"id":"item-15011","name_vi":"Súng Vàng Bóng Đêm Thiên Không Thầm Lặng","category":"weapons","subtype_vi":"Súng","slot":"weapon","level_req":3,"rarity":"rare","rarity_vi":"Hiếm","fashion_only":false,"stats":{"power":22,"str":10,"int":9,"dex":6,"end":6,"luck":6},"damage_min":18,"damage_max":28,"price_gold":103,"sellback_gold":25,"palette":"#4A3550","theme_vi":"Bóng Đêm","art_template":"weapons/gun/55"},{"id":"item-41284","name_vi":"Găng Tay Chiến Bạc Phong Vũ Thiên Không Thanh Khiết","category":"weapons","subtype_vi":"Găng Tay Chiến","slot":"weapon","level_req":8,"rarity":"common","rarity_vi":"Thường","fashion_only":false,"stats":{"power":28,"str":8,"int":5,"dex":3,"end":7,"luck":0},"damage_min":22,"damage_max":35,"price_gold":242,"sellback_gold":60,"palette":"#5499C7","theme_vi":"Phong Vũ","art_template":"weapons/gauntlet/28"},{"id":"item-54871","name_vi":"Trượng Gỗ Cổ Biển Sâu Thiêng Thánh Vĩnh Hằng","category":"weapons","subtype_vi":"Trượng","slot":"weapon","level_req":11,"rarity":"uncommon","rarity_vi":"Khá","fashion_only":false,"stats":{"power":39,"str":16,"int":7,"dex":19,"end":17,"luck":5},"damage_min":31,"damage_max":49,"price_gold":474,"sellback_gold":118,"palette":"#2471A3","theme_vi":"Biển Sâu","art_template":"weapons/staff/47"},{"id":"item-54492","name_vi":"Găng Tay Chiến Thép Long Vương Rực Lửa Khải Hoàn","category":"weapons","subtype_vi":"Găng Tay Chiến","slot":"weapon","level_req":4,"rarity":"common","rarity_vi":"Thường","fashion_only":false,"stats":{"power":19,"str":7,"int":7,"dex":3,"end":3,"luck":4},"damage_min":15,"damage_max":24,"price_gold":98,"sellback_gold":24,"palette":"#1E8449","theme_vi":"Long Vương","art_template":"weapons/gauntlet/04"},{"id":"item-90894","name_vi":"Súng Ngắn Ngọc Cổ Đại Tinh Xảo Khải Hoàn","category":"weapons","subtype_vi":"Súng Ngắn","slot":"weapon","level_req":11,"rarity":"legendary","rarity_vi":"Huyền Thoại","fashion_only":false,"stats":{"power":65,"str":26,"int":20,"dex":14,"end":27,"luck":3},"damage_min":52,"damage_max":81,"price_gold":784,"sellback_gold":196,"palette":"#935116","theme_vi":"Cổ Đại","art_template":"weapons/handgun/15"},{"id":"item-36449","name_vi":"Roi Thép Bình Minh Cuồng Bạo Khải Hoàn","category":"weapons","subtype_vi":"Roi","slot":"weapon","level_req":12,"rarity":"common","rarity_vi":"Thường","fashion_only":false,"stats":{"power":36,"str":15,"int":9,"dex":12,"end":15,"luck":4},"damage_min":29,"damage_max":45,"price_gold":482,"sellback_gold":120,"palette":"#F2B25C","theme_vi":"Bình Minh","art_template":"weapons/whip/44"},{"id":"item-98810","name_vi":"Chùy Xương Cổ Hỏa Diễm Sấm Động Định Mệnh","category":"weapons","subtype_vi":"Chùy","slot":"weapon","level_req":8,"rarity":"rare","rarity_vi":"Hiếm","fashion_only":false,"stats":{"power":37,"str":15,"int":14,"dex":4,"end":10,"luck":4},"damage_min":30,"damage_max":46,"price_gold":326,"sellback_gold":81,"palette":"#C0392B","theme_vi":"Hỏa Diễm","art_template":"weapons/mace/16"},{"id":"item-41557","name_vi":"Roi Vàng Anh Đào Nguyền Rủa Tận Thế","category":"weapons","subtype_vi":"Roi","slot":"weapon","level_req":7,"rarity":"common","rarity_vi":"Thường","fashion_only":false,"stats":{"power":25,"str":12,"int":12,"dex":10,"end":9,"luck":6},"damage_min":20,"damage_max":31,"price_gold":197,"sellback_gold":49,"palette":"#F5B7B1","theme_vi":"Anh Đào","art_template":"weapons/whip/55"},{"id":"item-24106","name_vi":"Rìu Adamant Ngọc Bích Hùng Vĩ Rực Rỡ","category":"weapons","subtype_vi":"Rìu","slot":"weapon","level_req":10,"rarity":"common","rarity_vi":"Thường","fashion_only":false,"stats":{"power":32,"str":6,"int":5,"dex":11,"end":13,"luck":5},"damage_min":26,"damage_max":40,"price_gold":350,"sellback_gold":87,"palette":"#148F77","theme_vi":"Ngọc Bích","art_template":"weapons/axe/38"},{"id":"item-79296","name_vi":"Cung Da Rồng Bóng Đêm Phong Ba Nguyên Sơ","category":"weapons","subtype_vi":"Cung","slot":"weapon","level_req":1,"rarity":"rare","rarity_vi":"Hiếm","fashion_only":false,"stats":{"power":16,"str":2,"int":3,"dex":4,"end":8,"luck":2},"damage_min":13,"damage_max":20,"price_gold":71,"sellback_gold":17,"palette":"#4A3550","theme_vi":"Bóng Đêm","art_template":"weapons/bow/41"},{"id":"item-57673","name_vi":"Chùy Pha Lê Phong Vũ Hoang Dã Định Mệnh","category":"weapons","subtype_vi":"Chùy","slot":"weapon","level_req":3,"rarity":"common","rarity_vi":"Thường","fashion_only":false,"stats":{"power":17,"str":6,"int":3,"dex":7,"end":5,"luck":5},"damage_min":14,"damage_max":21,"price_gold":0,"sellback_gold":0,"palette":"#5499C7","theme_vi":"Phong Vũ","art_template":"weapons/mace/43"},{"id":"item-22255","name_vi":"Kiếm Mithril Thiên Thần Nặng Nề Thiêng Liêng","category":"weapons","subtype_vi":"Kiếm","slot":"weapon","level_req":4,"rarity":"epic","rarity_vi":"Sử Thi","fashion_only":false,"stats":{"power":30,"str":8,"int":15,"dex":5,"end":3,"luck":9},"damage_min":24,"damage_max":38,"price_gold":156,"sellback_gold":39,"palette":"#F9E79F","theme_vi":"Thiên Thần","art_template":"weapons/sword/40"},{"id":"item-23083","name_vi":"Súng Vàng Ác Quỷ Thiên Không Rực Rỡ","category":"weapons","subtype_vi":"Súng","slot":"weapon","level_req":3,"rarity":"common","rarity_vi":"Thường","fashion_only":false,"stats":{"power":17,"str":7,"int":5,"dex":3,"end":4,"luck":4},"damage_min":14,"damage_max":21,"price_gold":77,"sellback_gold":19,"palette":"#7D3C98","theme_vi":"Ác Quỷ","art_template":"weapons/gun/31"},{"id":"item-83050","name_vi":"Cung Xương Cổ Xương Trắng Tinh Xảo Tận Thế","category":"weapons","subtype_vi":"Cung","slot":"weapon","level_req":8,"rarity":"rare","rarity_vi":"Hiếm","fashion_only":false,"stats":{"power":37,"str":13,"int":17,"dex":7,"end":5,"luck":7},"damage_min":30,"damage_max":46,"price_gold":326,"sellback_gold":81,"palette":"#EAEDED","theme_vi":"Xương Trắng","art_template":"weapons/bow/08"},{"id":"item-93819","name_vi":"Đũa Phép Gỗ Cổ Tử Tinh Cuồng Bạo Bất Diệt","category":"weapons","subtype_vi":"Đũa Phép","slot":"weapon","level_req":4,"rarity":"common","rarity_vi":"Thường","fashion_only":false,"stats":{"power":19,"str":6,"int":5,"dex":8,"end":7,"luck":4},"damage_min":15,"damage_max":24,"price_gold":98,"sellback_gold":24,"palette":"#6C3483","theme_vi":"Tử Tinh","art_template":"weapons/wand/20"},{"id":"item-06493","name_vi":"Cung Ngọc Hoàng Kim Bùng Nổ U Ám","category":"weapons","subtype_vi":"Cung","slot":"weapon","level_req":7,"rarity":"common","rarity_vi":"Thường","fashion_only":false,"stats":{"power":25,"str":8,"int":4,"dex":3,"end":11,"luck":5},"damage_min":20,"damage_max":31,"price_gold":0,"sellback_gold":0,"palette":"#B7950B","theme_vi":"Hoàng Kim","art_template":"weapons/bow/27"},{"id":"item-24204","name_vi":"Đũa Phép Xương Cổ Ác Quỷ Bất Khuất Bất Diệt","category":"weapons","subtype_vi":"Đũa Phép","slot":"weapon","level_req":3,"rarity":"uncommon","rarity_vi":"Khá","fashion_only":false,"stats":{"power":19,"str":4,"int":2,"dex":4,"end":6,"luck":1},"damage_min":15,"damage_max":24,"price_gold":88,"sellback_gold":22,"palette":"#7D3C98","theme_vi":"Ác Quỷ","art_template":"weapons/wand/15"},{"id":"item-56827","name_vi":"Giáo Lụa Tiên Xương Trắng Vương Giả Bất Diệt","category":"weapons","subtype_vi":"Giáo","slot":"weapon","level_req":12,"rarity":"common","rarity_vi":"Thường","fashion_only":false,"stats":{"power":36,"str":11,"int":5,"dex":5,"end":6,"luck":3},"damage_min":29,"damage_max":45,"price_gold":482,"sellback_gold":120,"palette":"#EAEDED","theme_vi":"Xương Trắng","art_template":"weapons/polearm/60"},{"id":"item-96695","name_vi":"Súng Ngắn Hắc Diện Thạch Phong Vũ Thanh Nhã Huyền Thoại","category":"weapons","subtype_vi":"Súng Ngắn","slot":"weapon","level_req":3,"rarity":"common","rarity_vi":"Thường","fashion_only":false,"stats":{"power":17,"str":3,"int":8,"dex":7,"end":6,"luck":3},"damage_min":14,"damage_max":21,"price_gold":77,"sellback_gold":19,"palette":"#5499C7","theme_vi":"Phong Vũ","art_template":"weapons/handgun/51"},{"id":"item-07875","name_vi":"Đũa Phép Pha Lê Tuyết Trắng Phong Ba Vô Song","category":"weapons","subtype_vi":"Đũa Phép","slot":"weapon","level_req":2,"rarity":"rare","rarity_vi":"Hiếm","fashion_only":false,"stats":{"power":19,"str":7,"int":6,"dex":3,"end":7,"luck":1},"damage_min":15,"damage_max":24,"price_gold":0,"sellback_gold":0,"palette":"#D6EAF8","theme_vi":"Tuyết Trắng","art_template":"weapons/wand/30"},{"id":"item-44394","name_vi":"Găng Tay Chiến Vàng Địa Ngục Pháp Thuật U Ám","category":"weapons","subtype_vi":"Găng Tay Chiến","slot":"weapon","level_req":7,"rarity":"uncommon","rarity_vi":"Khá","fashion_only":false,"stats":{"power":29,"str":5,"int":7,"dex":13,"end":9,"luck":5},"damage_min":23,"damage_max":36,"price_gold":226,"sellback_gold":56,"palette":"#641E16","theme_vi":"Địa Ngục","art_template":"weapons/gauntlet/47"},{"id":"item-29317","name_vi":"Súng Thép Sa Mạc Tinh Xảo Thầm Lặng","category":"weapons","subtype_vi":"Súng","slot":"weapon","level_req":8,"rarity":"common","rarity_vi":"Thường","fashion_only":false,"stats":{"power":28,"str":8,"int":8,"dex":4,"end":7,"luck":0},"damage_min":22,"damage_max":35,"price_gold":242,"sellback_gold":60,"palette":"#D4AC0D","theme_vi":"Sa Mạc","art_template":"weapons/gun/12"},{"id":"item-57566","name_vi":"Cung Hắc Diện Thạch Giáng Sinh Nguyền Rủa Huyền Thoại","category":"weapons","subtype_vi":"Cung","slot":"weapon","level_req":5,"rarity":"uncommon","rarity_vi":"Khá","fashion_only":false,"stats":{"power":24,"str":3,"int":6,"dex":4,"end":6,"luck":3},"damage_min":19,"damage_max":30,"price_gold":143,"sellback_gold":35,"palette":"#C0392B","theme_vi":"Giáng Sinh","art_template":"weapons/bow/41"},{"id":"item-68581","name_vi":"Trượng Da Rồng Thiên Thần Chói Sáng Định Mệnh","category":"weapons","subtype_vi":"Trượng","slot":"weapon","level_req":4,"rarity":"uncommon","rarity_vi":"Khá","fashion_only":false,"stats":{"power":22,"str":5,"int":11,"dex":7,"end":3,"luck":1},"damage_min":18,"damage_max":28,"price_gold":112,"sellback_gold":28,"palette":"#F9E79F","theme_vi":"Thiên Thần","art_template":"weapons/staff/60"},{"id":"item-10904","name_vi":"Áo Choàng Pháp Bạc Biển Sâu Nguyền Rủa Thiêng Liêng","category":"armors","subtype_vi":"Áo Choàng Pháp","slot":"armor","level_req":10,"rarity":"common","rarity_vi":"Thường","fashion_only":false,"stats":{"power":32,"str":9,"int":16,"dex":9,"end":6,"luck":5},"damage_min":26,"damage_max":40,"price_gold":350,"sellback_gold":87,"palette":"#2471A3","theme_vi":"Biển Sâu","art_template":"armors/robe/06"},{"id":"item-28192","name_vi":"Giáp Da Thép Sa Mạc Cổ Xưa U Ám","category":"armors","subtype_vi":"Giáp Da","slot":"armor","level_req":7,"rarity":"uncommon","rarity_vi":"Khá","fashion_only":false,"stats":{"power":29,"str":12,"int":11,"dex":9,"end":12,"luck":6},"damage_min":23,"damage_max":36,"price_gold":0,"sellback_gold":0,"palette":"#D4AC0D","theme_vi":"Sa Mạc","art_template":"armors/leather/47"},{"id":"item-16304","name_vi":"Giáp Tấm Da Rồng Hoàng Kim Ma Mị Nguyên Sơ","category":"armors","subtype_vi":"Giáp Tấm","slot":"armor","level_req":1,"rarity":"epic","rarity_vi":"Sử Thi","fashion_only":false,"stats":{"power":20,"str":5,"int":8,"dex":7,"end":4,"luck":6},"damage_min":16,"damage_max":25,"price_gold":84,"sellback_gold":21,"palette":"#B7950B","theme_vi":"Hoàng Kim","art_template":"armors/plate/29"},{"id":"item-27310","name_vi":"Giáp Tấm Lụa Tiên Hoàng Kim Bùng Nổ Vĩnh Hằng","category":"armors","subtype_vi":"Giáp Tấm","slot":"armor","level_req":5,"rarity":"common","rarity_vi":"Thường","fashion_only":false,"stats":{"power":21,"str":6,"int":3,"dex":8,"end":5,"luck":3},"damage_min":17,"damage_max":26,"price_gold":125,"sellback_gold":31,"palette":"#B7950B","theme_vi":"Hoàng Kim","art_template":"armors/plate/01"},{"id":"item-12978","name_vi":"Áo Choàng Pháp Adamant Hư Không Huyền Bí Cuồng Nộ","category":"armors","subtype_vi":"Áo Choàng Pháp","slot":"armor","level_req":6,"rarity":"common","rarity_vi":"Thường","fashion_only":false,"stats":{"power":23,"str":7,"int":9,"dex":11,"end":7,"luck":6},"damage_min":18,"damage_max":29,"price_gold":0,"sellback_gold":0,"palette":"#2E4053","theme_vi":"Hư Không","art_template":"armors/robe/14"},{"id":"item-57374","name_vi":"Giáp Da Bạc Tử Tinh Vương Giả Vĩnh Hằng","category":"armors","subtype_vi":"Giáp Da","slot":"armor","level_req":3,"rarity":"common","rarity_vi":"Thường","fashion_only":false,"stats":{"power":17,"str":7,"int":8,"dex":8,"end":7,"luck":5},"damage_min":14,"damage_max":21,"price_gold":77,"sellback_gold":19,"palette":"#6C3483","theme_vi":"Tử Tinh","art_template":"armors/leather/51"},{"id":"item-04273","name_vi":"Áo Choàng Pháp Vàng Hoàng Kim Cổ Xưa Cuồng Nộ","category":"armors","subtype_vi":"Áo Choàng Pháp","slot":"armor","level_req":2,"rarity":"common","rarity_vi":"Thường","fashion_only":false,"stats":{"power":14,"str":5,"int":3,"dex":7,"end":5,"luck":2},"damage_min":11,"damage_max":18,"price_gold":62,"sellback_gold":15,"palette":"#B7950B","theme_vi":"Hoàng Kim","art_template":"armors/robe/02"},{"id":"item-92213","name_vi":"Giáp Tấm Thép Tuyết Trắng Hải Triều Vĩnh Hằng","category":"armors","subtype_vi":"Giáp Tấm","slot":"armor","level_req":5,"rarity":"common","rarity_vi":"Thường","fashion_only":false,"stats":{"power":21,"str":6,"int":7,"dex":6,"end":7,"luck":5},"damage_min":17,"damage_max":26,"price_gold":125,"sellback_gold":31,"palette":"#D6EAF8","theme_vi":"Tuyết Trắng","art_template":"armors/plate/41"},{"id":"item-99773","name_vi":"Áo Choàng Pháp Adamant Anh Đào Hoang Dã Huyền Thoại","category":"armors","subtype_vi":"Áo Choàng Pháp","slot":"armor","level_req":2,"rarity":"legendary","rarity_vi":"Huyền Thoại","fashion_only":false,"stats":{"power":27,"str":8,"int":12,"dex":4,"end":8,"luck":7},"damage_min":22,"damage_max":34,"price_gold":117,"sellback_gold":29,"palette":"#F5B7B1","theme_vi":"Anh Đào","art_template":"armors/robe/34"},{"id":"item-25165","name_vi":"Giáp Da Thép Ngọc Bích Lạnh Giá Định Mệnh","category":"armors","subtype_vi":"Giáp Da","slot":"armor","level_req":11,"rarity":"uncommon","rarity_vi":"Khá","fashion_only":false,"stats":{"power":39,"str":14,"int":15,"dex":12,"end":11,"luck":11},"damage_min":31,"damage_max":49,"price_gold":474,"sellback_gold":118,"palette":"#148F77","theme_vi":"Ngọc Bích","art_template":"armors/leather/03"},{"id":"item-69429","name_vi":"Hóa Thân Mithril Bóng Đêm Nhẹ Nhàng Khải Hoàn","category":"armors","subtype_vi":"Hóa Thân","slot":"armor","level_req":4,"rarity":"common","rarity_vi":"Thường","fashion_only":false,"stats":{"power":19,"str":8,"int":9,"dex":2,"end":8,"luck":3},"damage_min":15,"damage_max":24,"price_gold":98,"sellback_gold":24,"palette":"#4A3550","theme_vi":"Bóng Đêm","art_template":"armors/morph/08"},{"id":"item-84039","name_vi":"Giáp Da Pha Lê Dung Nham Phúc Lành Thanh Khiết","category":"armors","subtype_vi":"Giáp Da","slot":"armor","level_req":3,"rarity":"uncommon","rarity_vi":"Khá","fashion_only":false,"stats":{"power":19,"str":3,"int":4,"dex":4,"end":4,"luck":5},"damage_min":15,"damage_max":24,"price_gold":0,"sellback_gold":0,"palette":"#CA6F1E","theme_vi":"Dung Nham","art_template":"armors/leather/11"},{"id":"item-88353","name_vi":"Áo Choàng Pháp Bạc Phong Vũ Sắc Bén U Ám","category":"armors","subtype_vi":"Áo Choàng Pháp","slot":"armor","level_req":2,"rarity":"common","rarity_vi":"Thường","fashion_only":false,"stats":{"power":14,"str":4,"int":3,"dex":4,"end":2,"luck":2},"damage_min":11,"damage_max":18,"price_gold":62,"sellback_gold":15,"palette":"#5499C7","theme_vi":"Phong Vũ","art_template":"armors/robe/10"},{"id":"item-76365","name_vi":"Áo Choàng Pháp Hắc Diện Thạch Giáng Sinh Đóng Băng Bất Diệt","category":"armors","subtype_vi":"Áo Choàng Pháp","slot":"armor","level_req":10,"rarity":"rare","rarity_vi":"Hiếm","fashion_only":false,"stats":{"power":43,"str":15,"int":5,"dex":11,"end":18,"luck":7},"damage_min":34,"damage_max":54,"price_gold":472,"sellback_gold":118,"palette":"#C0392B","theme_vi":"Giáng Sinh","art_template":"armors/robe/10"},{"id":"item-92234","name_vi":"Giáp Tấm Adamant Tuyết Trắng Hùng Vĩ Thiêng Liêng","category":"armors","subtype_vi":"Giáp Tấm","slot":"armor","level_req":5,"rarity":"common","rarity_vi":"Thường","fashion_only":false,"stats":{"power":21,"str":7,"int":9,"dex":8,"end":5,"luck":2},"damage_min":17,"damage_max":26,"price_gold":125,"sellback_gold":31,"palette":"#D6EAF8","theme_vi":"Tuyết Trắng","art_template":"armors/plate/53"},{"id":"item-44473","name_vi":"Giáp Tấm Bạc Sấm Sét Hải Triều Thầm Lặng","category":"armors","subtype_vi":"Giáp Tấm","slot":"armor","level_req":5,"rarity":"common","rarity_vi":"Thường","fashion_only":false,"stats":{"power":21,"str":8,"int":8,"dex":2,"end":4,"luck":5},"damage_min":17,"damage_max":26,"price_gold":125,"sellback_gold":31,"palette":"#F7DC6F","theme_vi":"Sấm Sét","art_template":"armors/plate/69"},{"id":"item-64338","name_vi":"Giáp Da Lụa Tiên Dung Nham Huyền Bí Thầm Lặng","category":"armors","subtype_vi":"Giáp Da","slot":"armor","level_req":11,"rarity":"rare","rarity_vi":"Hiếm","fashion_only":false,"stats":{"power":46,"str":20,"int":20,"dex":7,"end":18,"luck":3},"damage_min":37,"damage_max":58,"price_gold":557,"sellback_gold":139,"palette":"#CA6F1E","theme_vi":"Dung Nham","art_template":"armors/leather/43"},{"id":"item-74057","name_vi":"Giáp Tấm Pha Lê Dung Nham Sắc Bén Định Mệnh","category":"armors","subtype_vi":"Giáp Tấm","slot":"armor","level_req":5,"rarity":"common","rarity_vi":"Thường","fashion_only":false,"stats":{"power":21,"str":9,"int":8,"dex":10,"end":3,"luck":1},"damage_min":17,"damage_max":26,"price_gold":0,"sellback_gold":0,"palette":"#CA6F1E","theme_vi":"Dung Nham","art_template":"armors/plate/33"},{"id":"item-57320","name_vi":"Giáp Tấm Gỗ Cổ Anh Đào Tinh Xảo Nguyên Sơ","category":"armors","subtype_vi":"Giáp Tấm","slot":"armor","level_req":9,"rarity":"epic","rarity_vi":"Sử Thi","fashion_only":false,"stats":{"power":48,"str":11,"int":10,"dex":9,"end":6,"luck":2},"damage_min":38,"damage_max":60,"price_gold":468,"sellback_gold":117,"palette":"#F5B7B1","theme_vi":"Anh Đào","art_template":"armors/plate/57"},{"id":"item-83019","name_vi":"Áo Choàng Pháp Thép Lam Ngọc Phong Ba U Ám","category":"armors","subtype_vi":"Áo Choàng Pháp","slot":"armor","level_req":2,"rarity":"rare","rarity_vi":"Hiếm","fashion_only":false,"stats":{"power":19,"str":7,"int":9,"dex":6,"end":9,"luck":0},"damage_min":15,"damage_max":24,"price_gold":0,"sellback_gold":0,"palette":"#1A5276","theme_vi":"Lam Ngọc","art_template":"armors/robe/22"},{"id":"item-11497","name_vi":"Giáp Tấm Vàng Tuyết Trắng Sắc Bén Bất Diệt","category":"armors","subtype_vi":"Giáp Tấm","slot":"armor","level_req":5,"rarity":"uncommon","rarity_vi":"Khá","fashion_only":false,"stats":{"power":24,"str":11,"int":11,"dex":9,"end":10,"luck":1},"damage_min":19,"damage_max":30,"price_gold":143,"sellback_gold":35,"palette":"#D6EAF8","theme_vi":"Tuyết Trắng","art_template":"armors/plate/21"},{"id":"item-25386","name_vi":"Hóa Thân Vàng Bí Ngô Ma Thiên Không Bất Diệt","category":"armors","subtype_vi":"Hóa Thân","slot":"armor","level_req":12,"rarity":"rare","rarity_vi":"Hiếm","fashion_only":false,"stats":{"power":49,"str":21,"int":19,"dex":11,"end":14,"luck":7},"damage_min":39,"damage_max":61,"price_gold":650,"sellback_gold":162,"palette":"#E67E22","theme_vi":"Bí Ngô Ma","art_template":"armors/morph/56"},{"id":"item-92875","name_vi":"Giáp Da Thép Biển Sâu Bùng Nổ Bất Diệt","category":"armors","subtype_vi":"Giáp Da","slot":"armor","level_req":3,"rarity":"uncommon","rarity_vi":"Khá","fashion_only":false,"stats":{"power":19,"str":7,"int":6,"dex":3,"end":7,"luck":2},"damage_min":15,"damage_max":24,"price_gold":0,"sellback_gold":0,"palette":"#2471A3","theme_vi":"Biển Sâu","art_template":"armors/leather/43"},{"id":"item-36600","name_vi":"Áo Choàng Pháp Gỗ Cổ Hỏa Diễm Huyền Bí Thầm Lặng","category":"armors","subtype_vi":"Áo Choàng Pháp","slot":"armor","level_req":6,"rarity":"rare","rarity_vi":"Hiếm","fashion_only":false,"stats":{"power":31,"str":7,"int":6,"dex":6,"end":9,"luck":6},"damage_min":25,"damage_max":39,"price_gold":213,"sellback_gold":53,"palette":"#C0392B","theme_vi":"Hỏa Diễm","art_template":"armors/robe/54"},{"id":"item-31480","name_vi":"Mũ Giáp Vàng Xương Trắng Chói Sáng Tối Thượng","category":"helmets_hoods","subtype_vi":"Mũ Giáp","slot":"helm","level_req":6,"rarity":"rare","rarity_vi":"Hiếm","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":213,"sellback_gold":53,"palette":"#EAEDED","theme_vi":"Xương Trắng","art_template":"helmets_hoods/helm/34"},{"id":"item-68172","name_vi":"Tóc Lụa Tiên Lam Ngọc Thiên Không Huyền Thoại","category":"helmets_hoods","subtype_vi":"Tóc","slot":"helm","level_req":5,"rarity":"uncommon","rarity_vi":"Khá","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":143,"sellback_gold":35,"palette":"#1A5276","theme_vi":"Lam Ngọc","art_template":"helmets_hoods/hair/01"},{"id":"item-30383","name_vi":"Mũ Giáp Da Rồng Bóng Đêm Sắc Bén Khải Hoàn","category":"helmets_hoods","subtype_vi":"Mũ Giáp","slot":"helm","level_req":11,"rarity":"common","rarity_vi":"Thường","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":413,"sellback_gold":103,"palette":"#4A3550","theme_vi":"Bóng Đêm","art_template":"helmets_hoods/helm/35"},{"id":"item-57760","name_vi":"Mũ Thời Trang Gỗ Cổ Ác Quỷ Chói Sáng Vĩnh Hằng","category":"helmets_hoods","subtype_vi":"Mũ Thời Trang","slot":"helm","level_req":2,"rarity":"epic","rarity_vi":"Sử Thi","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":99,"sellback_gold":24,"palette":"#7D3C98","theme_vi":"Ác Quỷ","art_template":"helmets_hoods/hat/70"},{"id":"item-50831","name_vi":"Mũ Thời Trang Xương Cổ Hư Không Huyền Bí Cuồng Nộ","category":"helmets_hoods","subtype_vi":"Mũ Thời Trang","slot":"helm","level_req":2,"rarity":"uncommon","rarity_vi":"Khá","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":71,"sellback_gold":17,"palette":"#2E4053","theme_vi":"Hư Không","art_template":"helmets_hoods/hat/58"},{"id":"item-22134","name_vi":"Mặt Nạ Thép Sấm Sét Nặng Nề Định Mệnh","category":"helmets_hoods","subtype_vi":"Mặt Nạ","slot":"helm","level_req":9,"rarity":"common","rarity_vi":"Thường","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":0,"sellback_gold":0,"palette":"#F7DC6F","theme_vi":"Sấm Sét","art_template":"helmets_hoods/mask/21"},{"id":"item-00037","name_vi":"Tóc Ngọc Rừng Sâu Thiên Không Vô Song","category":"helmets_hoods","subtype_vi":"Tóc","slot":"helm","level_req":10,"rarity":"common","rarity_vi":"Thường","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":350,"sellback_gold":87,"palette":"#5F7D3A","theme_vi":"Rừng Sâu","art_template":"helmets_hoods/hair/58"},{"id":"item-58055","name_vi":"Mũ Thời Trang Gỗ Cổ Giáng Sinh Chói Sáng Huyền Thoại","category":"helmets_hoods","subtype_vi":"Mũ Thời Trang","slot":"helm","level_req":2,"rarity":"rare","rarity_vi":"Hiếm","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":83,"sellback_gold":20,"palette":"#C0392B","theme_vi":"Giáng Sinh","art_template":"helmets_hoods/hat/66"},{"id":"item-84215","name_vi":"Tóc Pha Lê Rừng Sâu Hùng Vĩ Cuồng Nộ","category":"helmets_hoods","subtype_vi":"Tóc","slot":"helm","level_req":5,"rarity":"epic","rarity_vi":"Sử Thi","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":200,"sellback_gold":50,"palette":"#5F7D3A","theme_vi":"Rừng Sâu","art_template":"helmets_hoods/hair/53"},{"id":"item-72938","name_vi":"Mũ Thời Trang Adamant Thiên Thần Thiêng Thánh Huyền Thoại","category":"helmets_hoods","subtype_vi":"Mũ Thời Trang","slot":"helm","level_req":2,"rarity":"common","rarity_vi":"Thường","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":62,"sellback_gold":15,"palette":"#F9E79F","theme_vi":"Thiên Thần","art_template":"helmets_hoods/hat/22"},{"id":"item-36650","name_vi":"Mũ Trùm Hắc Diện Thạch Phong Vũ Pháp Thuật Tận Thế","category":"helmets_hoods","subtype_vi":"Mũ Trùm","slot":"helm","level_req":8,"rarity":"uncommon","rarity_vi":"Khá","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":278,"sellback_gold":69,"palette":"#5499C7","theme_vi":"Phong Vũ","art_template":"helmets_hoods/hood/08"},{"id":"item-08635","name_vi":"Mũ Trùm Ngọc Hư Không Cuồng Bạo Cuồng Nộ","category":"helmets_hoods","subtype_vi":"Mũ Trùm","slot":"helm","level_req":3,"rarity":"common","rarity_vi":"Thường","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":77,"sellback_gold":19,"palette":"#2E4053","theme_vi":"Hư Không","art_template":"helmets_hoods/hood/31"},{"id":"item-45250","name_vi":"Tóc Lụa Tiên Ác Quỷ Rực Lửa Thầm Lặng","category":"helmets_hoods","subtype_vi":"Tóc","slot":"helm","level_req":10,"rarity":"common","rarity_vi":"Thường","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":350,"sellback_gold":87,"palette":"#7D3C98","theme_vi":"Ác Quỷ","art_template":"helmets_hoods/hair/34"},{"id":"item-65796","name_vi":"Mũ Thời Trang Gỗ Cổ Tương Lai Nhẹ Nhàng U Ám","category":"helmets_hoods","subtype_vi":"Mũ Thời Trang","slot":"helm","level_req":2,"rarity":"uncommon","rarity_vi":"Khá","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":0,"sellback_gold":0,"palette":"#48C9B0","theme_vi":"Tương Lai","art_template":"helmets_hoods/hat/58"},{"id":"item-68457","name_vi":"Mặt Nạ Gỗ Cổ Bóng Đêm Bất Khuất Thầm Lặng","category":"helmets_hoods","subtype_vi":"Mặt Nạ","slot":"helm","level_req":9,"rarity":"rare","rarity_vi":"Hiếm","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":0,"sellback_gold":0,"palette":"#4A3550","theme_vi":"Bóng Đêm","art_template":"helmets_hoods/mask/29"},{"id":"item-47053","name_vi":"Mũ Thời Trang Lụa Tiên Ngọc Bích Sấm Động Thầm Lặng","category":"helmets_hoods","subtype_vi":"Mũ Thời Trang","slot":"helm","level_req":12,"rarity":"common","rarity_vi":"Thường","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":482,"sellback_gold":120,"palette":"#148F77","theme_vi":"Ngọc Bích","art_template":"helmets_hoods/hat/08"},{"id":"item-43861","name_vi":"Mặt Nạ Da Rồng Tuyết Trắng Cổ Xưa Thanh Khiết","category":"helmets_hoods","subtype_vi":"Mặt Nạ","slot":"helm","level_req":9,"rarity":"common","rarity_vi":"Thường","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":0,"sellback_gold":0,"palette":"#D6EAF8","theme_vi":"Tuyết Trắng","art_template":"helmets_hoods/mask/57"},{"id":"item-36638","name_vi":"Mũ Thời Trang Mithril Tinh Tú Thiên Không Bất Diệt","category":"helmets_hoods","subtype_vi":"Mũ Thời Trang","slot":"helm","level_req":2,"rarity":"rare","rarity_vi":"Hiếm","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":83,"sellback_gold":20,"palette":"#5D6D7E","theme_vi":"Tinh Tú","art_template":"helmets_hoods/hat/54"},{"id":"item-37845","name_vi":"Mũ Thời Trang Hắc Diện Thạch Rừng Sâu Nhẹ Nhàng Khải Hoàn","category":"helmets_hoods","subtype_vi":"Mũ Thời Trang","slot":"helm","level_req":7,"rarity":"uncommon","rarity_vi":"Khá","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":0,"sellback_gold":0,"palette":"#5F7D3A","theme_vi":"Rừng Sâu","art_template":"helmets_hoods/hat/71"},{"id":"item-44213","name_vi":"Mặt Nạ Lụa Tiên Bình Minh Thiên Không Tận Thế","category":"helmets_hoods","subtype_vi":"Mặt Nạ","slot":"helm","level_req":4,"rarity":"rare","rarity_vi":"Hiếm","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":0,"sellback_gold":0,"palette":"#F2B25C","theme_vi":"Bình Minh","art_template":"helmets_hoods/mask/16"},{"id":"item-20278","name_vi":"Mũ Giáp Vàng Lam Ngọc Cổ Xưa Cuồng Nộ","category":"helmets_hoods","subtype_vi":"Mũ Giáp","slot":"helm","level_req":6,"rarity":"uncommon","rarity_vi":"Khá","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":181,"sellback_gold":45,"palette":"#1A5276","theme_vi":"Lam Ngọc","art_template":"helmets_hoods/helm/58"},{"id":"item-02216","name_vi":"Mũ Trùm Thép Xương Trắng Nhẹ Nhàng Vô Song","category":"helmets_hoods","subtype_vi":"Mũ Trùm","slot":"helm","level_req":8,"rarity":"epic","rarity_vi":"Sử Thi","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":387,"sellback_gold":96,"palette":"#EAEDED","theme_vi":"Xương Trắng","art_template":"helmets_hoods/hood/56"},{"id":"item-94009","name_vi":"Mũ Giáp Pha Lê Biển Sâu Cuồng Bạo U Ám","category":"helmets_hoods","subtype_vi":"Mũ Giáp","slot":"helm","level_req":11,"rarity":"common","rarity_vi":"Thường","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":413,"sellback_gold":103,"palette":"#2471A3","theme_vi":"Biển Sâu","art_template":"helmets_hoods/helm/35"},{"id":"item-40474","name_vi":"Mũ Thời Trang Bạc Thiên Thần Hoang Dã Nguyên Sơ","category":"helmets_hoods","subtype_vi":"Mũ Thời Trang","slot":"helm","level_req":7,"rarity":"common","rarity_vi":"Thường","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":197,"sellback_gold":49,"palette":"#F9E79F","theme_vi":"Thiên Thần","art_template":"helmets_hoods/hat/67"},{"id":"item-81032","name_vi":"Đồ Sau Lưng Adamant Bình Minh Cuồng Bạo Nguyên Sơ","category":"capes_back","subtype_vi":"Đồ Sau Lưng","slot":"cape","level_req":3,"rarity":"rare","rarity_vi":"Hiếm","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":103,"sellback_gold":25,"palette":"#F2B25C","theme_vi":"Bình Minh","art_template":"capes_back/back_item/63"},{"id":"item-09895","name_vi":"Cánh Gỗ Cổ Lam Ngọc Lạnh Giá Huyền Thoại","category":"capes_back","subtype_vi":"Cánh","slot":"cape","level_req":10,"rarity":"common","rarity_vi":"Thường","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":0,"sellback_gold":0,"palette":"#1A5276","theme_vi":"Lam Ngọc","art_template":"capes_back/wings/50"},{"id":"item-84657","name_vi":"Áo Choàng Lụa Tiên Xương Trắng Ma Mị Cuồng Nộ","category":"capes_back","subtype_vi":"Áo Choàng","slot":"cape","level_req":9,"rarity":"uncommon","rarity_vi":"Khá","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":336,"sellback_gold":84,"palette":"#EAEDED","theme_vi":"Xương Trắng","art_template":"capes_back/cape/25"},{"id":"item-56344","name_vi":"Cánh Ngọc Tuyết Trắng Vô Hình Vô Song","category":"capes_back","subtype_vi":"Cánh","slot":"cape","level_req":10,"rarity":"epic","rarity_vi":"Sử Thi","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":560,"sellback_gold":140,"palette":"#D6EAF8","theme_vi":"Tuyết Trắng","art_template":"capes_back/wings/42"},{"id":"item-30926","name_vi":"Cánh Hắc Diện Thạch Hỏa Diễm Bùng Nổ Nguyên Sơ","category":"capes_back","subtype_vi":"Cánh","slot":"cape","level_req":6,"rarity":"common","rarity_vi":"Thường","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":158,"sellback_gold":39,"palette":"#C0392B","theme_vi":"Hỏa Diễm","art_template":"capes_back/wings/46"},{"id":"item-28466","name_vi":"Hào Quang Gỗ Cổ Địa Ngục Cổ Xưa Thanh Khiết","category":"capes_back","subtype_vi":"Hào Quang","slot":"cape","level_req":8,"rarity":"uncommon","rarity_vi":"Khá","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":278,"sellback_gold":69,"palette":"#641E16","theme_vi":"Địa Ngục","art_template":"capes_back/aura/08"},{"id":"item-45288","name_vi":"Áo Choàng Bạc Địa Ngục Rực Lửa Thiêng Liêng","category":"capes_back","subtype_vi":"Áo Choàng","slot":"cape","level_req":9,"rarity":"common","rarity_vi":"Thường","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":293,"sellback_gold":73,"palette":"#641E16","theme_vi":"Địa Ngục","art_template":"capes_back/cape/05"},{"id":"item-48360","name_vi":"Hào Quang Adamant Băng Giá Bất Khuất Tận Thế","category":"capes_back","subtype_vi":"Hào Quang","slot":"cape","level_req":12,"rarity":"common","rarity_vi":"Thường","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":0,"sellback_gold":0,"palette":"#7FB2D9","theme_vi":"Băng Giá","art_template":"capes_back/aura/52"},{"id":"item-17169","name_vi":"Cánh Da Rồng Hồng Ngọc Cổ Xưa Tối Thượng","category":"capes_back","subtype_vi":"Cánh","slot":"cape","level_req":10,"rarity":"epic","rarity_vi":"Sử Thi","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":560,"sellback_gold":140,"palette":"#922B21","theme_vi":"Hồng Ngọc","art_template":"capes_back/wings/46"},{"id":"item-09765","name_vi":"Đồ Sau Lưng Adamant Phong Vũ Hải Triều Bất Diệt","category":"capes_back","subtype_vi":"Đồ Sau Lưng","slot":"cape","level_req":7,"rarity":"common","rarity_vi":"Thường","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":197,"sellback_gold":49,"palette":"#5499C7","theme_vi":"Phong Vũ","art_template":"capes_back/back_item/67"},{"id":"item-27792","name_vi":"Hào Quang Gỗ Cổ Thời Gian Hoang Dã Vô Song","category":"capes_back","subtype_vi":"Hào Quang","slot":"cape","level_req":12,"rarity":"epic","rarity_vi":"Sử Thi","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":771,"sellback_gold":192,"palette":"#AEB6BF","theme_vi":"Thời Gian","art_template":"capes_back/aura/32"},{"id":"item-84977","name_vi":"Hào Quang Vàng Rừng Sâu Thiên Không Cuồng Nộ","category":"capes_back","subtype_vi":"Hào Quang","slot":"cape","level_req":4,"rarity":"uncommon","rarity_vi":"Khá","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":112,"sellback_gold":28,"palette":"#5F7D3A","theme_vi":"Rừng Sâu","art_template":"capes_back/aura/64"},{"id":"item-74867","name_vi":"Cánh Vàng Địa Ngục Phong Ba Vô Song","category":"capes_back","subtype_vi":"Cánh","slot":"cape","level_req":2,"rarity":"uncommon","rarity_vi":"Khá","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":71,"sellback_gold":17,"palette":"#641E16","theme_vi":"Địa Ngục","art_template":"capes_back/wings/22"},{"id":"item-83135","name_vi":"Hào Quang Da Rồng Dung Nham Huyền Bí Bất Diệt","category":"capes_back","subtype_vi":"Hào Quang","slot":"cape","level_req":8,"rarity":"common","rarity_vi":"Thường","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":242,"sellback_gold":60,"palette":"#CA6F1E","theme_vi":"Dung Nham","art_template":"capes_back/aura/20"},{"id":"item-01305","name_vi":"Áo Choàng Lụa Tiên Tuyết Trắng Cổ Xưa Huyền Thoại","category":"capes_back","subtype_vi":"Áo Choàng","slot":"cape","level_req":5,"rarity":"common","rarity_vi":"Thường","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":125,"sellback_gold":31,"palette":"#D6EAF8","theme_vi":"Tuyết Trắng","art_template":"capes_back/cape/41"},{"id":"item-27947","name_vi":"Cánh Mithril Hỏa Diễm Vô Hình U Ám","category":"capes_back","subtype_vi":"Cánh","slot":"cape","level_req":2,"rarity":"common","rarity_vi":"Thường","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":62,"sellback_gold":15,"palette":"#C0392B","theme_vi":"Hỏa Diễm","art_template":"capes_back/wings/02"},{"id":"item-95469","name_vi":"Áo Choàng Mithril Tương Lai Phúc Lành Rực Rỡ","category":"capes_back","subtype_vi":"Áo Choàng","slot":"cape","level_req":9,"rarity":"uncommon","rarity_vi":"Khá","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":336,"sellback_gold":84,"palette":"#48C9B0","theme_vi":"Tương Lai","art_template":"capes_back/cape/57"},{"id":"item-88177","name_vi":"Cánh Lụa Tiên Tương Lai Thanh Nhã Thầm Lặng","category":"capes_back","subtype_vi":"Cánh","slot":"cape","level_req":10,"rarity":"common","rarity_vi":"Thường","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":350,"sellback_gold":87,"palette":"#48C9B0","theme_vi":"Tương Lai","art_template":"capes_back/wings/14"},{"id":"item-92162","name_vi":"Đồ Sau Lưng Mithril Bóng Đêm Sấm Động Bất Diệt","category":"capes_back","subtype_vi":"Đồ Sau Lưng","slot":"cape","level_req":11,"rarity":"common","rarity_vi":"Thường","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":413,"sellback_gold":103,"palette":"#4A3550","theme_vi":"Bóng Đêm","art_template":"capes_back/back_item/03"},{"id":"item-75144","name_vi":"Cánh Ngọc Anh Đào Vô Hình Rực Rỡ","category":"capes_back","subtype_vi":"Cánh","slot":"cape","level_req":10,"rarity":"uncommon","rarity_vi":"Khá","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":402,"sellback_gold":100,"palette":"#F5B7B1","theme_vi":"Anh Đào","art_template":"capes_back/wings/38"},{"id":"item-39996","name_vi":"Đồ Sau Lưng Ngọc Anh Đào Cuồng Bạo U Ám","category":"capes_back","subtype_vi":"Đồ Sau Lưng","slot":"cape","level_req":3,"rarity":"common","rarity_vi":"Thường","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":77,"sellback_gold":19,"palette":"#F5B7B1","theme_vi":"Anh Đào","art_template":"capes_back/back_item/59"},{"id":"item-09477","name_vi":"Cánh Bạc Hư Không Thiên Không Tận Thế","category":"capes_back","subtype_vi":"Cánh","slot":"cape","level_req":10,"rarity":"common","rarity_vi":"Thường","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":0,"sellback_gold":0,"palette":"#2E4053","theme_vi":"Hư Không","art_template":"capes_back/wings/10"},{"id":"item-61336","name_vi":"Cánh Adamant Anh Đào Vương Giả Định Mệnh","category":"capes_back","subtype_vi":"Cánh","slot":"cape","level_req":10,"rarity":"common","rarity_vi":"Thường","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":350,"sellback_gold":87,"palette":"#F5B7B1","theme_vi":"Anh Đào","art_template":"capes_back/wings/22"},{"id":"item-19287","name_vi":"Đồ Sau Lưng Gỗ Cổ Tương Lai Hải Triều Thầm Lặng","category":"capes_back","subtype_vi":"Đồ Sau Lưng","slot":"cape","level_req":7,"rarity":"mythic","rarity_vi":"Thần Thoại","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":453,"sellback_gold":113,"palette":"#48C9B0","theme_vi":"Tương Lai","art_template":"capes_back/back_item/35"},{"id":"item-51008","name_vi":"Rồng Con Tinh Tú Tinh Xảo Huyền Thoại","category":"pets","subtype_vi":"Thú Cưng","slot":"pet","level_req":2,"rarity":"common","rarity_vi":"Thường","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":62,"sellback_gold":15,"palette":"#5D6D7E","theme_vi":"Tinh Tú","art_template":"pets/pet/34"},{"id":"item-06853","name_vi":"Thỏ Ngọc Dung Nham Sắc Bén Vô Song","category":"pets","subtype_vi":"Thú Giữ Kho","slot":"pet","level_req":6,"rarity":"legendary","rarity_vi":"Huyền Thoại","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":300,"sellback_gold":75,"palette":"#CA6F1E","theme_vi":"Dung Nham","art_template":"pets/bank_pet/42"},{"id":"item-36168","name_vi":"Cá Voi Bay Bóng Đêm Bất Khuất Nguyên Sơ","category":"pets","subtype_vi":"Thú Cưng","slot":"pet","level_req":3,"rarity":"legendary","rarity_vi":"Huyền Thoại","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":146,"sellback_gold":36,"palette":"#4A3550","theme_vi":"Bóng Đêm","art_template":"pets/pet/31"},{"id":"item-69240","name_vi":"Hươu Sao Rừng Sâu Thiêng Thánh Thiêng Liêng","category":"pets","subtype_vi":"Thú Cưng","slot":"pet","level_req":6,"rarity":"rare","rarity_vi":"Hiếm","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":213,"sellback_gold":53,"palette":"#5F7D3A","theme_vi":"Rừng Sâu","art_template":"pets/pet/46"},{"id":"item-84628","name_vi":"Mèo Ma Địa Ngục Rực Lửa Thầm Lặng","category":"pets","subtype_vi":"Thú Cưng","slot":"pet","level_req":2,"rarity":"common","rarity_vi":"Thường","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":62,"sellback_gold":15,"palette":"#641E16","theme_vi":"Địa Ngục","art_template":"pets/pet/34"},{"id":"item-76132","name_vi":"Kỳ Lân Con Long Vương Vương Giả Nguyên Sơ","category":"pets","subtype_vi":"Thú Chiến Đấu","slot":"pet","level_req":12,"rarity":"common","rarity_vi":"Thường","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":482,"sellback_gold":120,"palette":"#1E8449","theme_vi":"Long Vương","art_template":"pets/battle_pet/20"},{"id":"item-62763","name_vi":"Cá Voi Bay Thời Gian Thiêng Thánh Tận Thế","category":"pets","subtype_vi":"Thú Chiến Đấu","slot":"pet","level_req":8,"rarity":"common","rarity_vi":"Thường","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":242,"sellback_gold":60,"palette":"#AEB6BF","theme_vi":"Thời Gian","art_template":"pets/battle_pet/32"},{"id":"item-78500","name_vi":"Mèo Ma Thời Gian Ma Mị Rực Rỡ","category":"pets","subtype_vi":"Thú Giữ Kho","slot":"pet","level_req":12,"rarity":"uncommon","rarity_vi":"Khá","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":554,"sellback_gold":138,"palette":"#AEB6BF","theme_vi":"Thời Gian","art_template":"pets/bank_pet/36"},{"id":"item-35212","name_vi":"Hươu Sao Dung Nham Thiên Không Vĩnh Hằng","category":"pets","subtype_vi":"Thú Giữ Kho","slot":"pet","level_req":7,"rarity":"uncommon","rarity_vi":"Khá","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":226,"sellback_gold":56,"palette":"#CA6F1E","theme_vi":"Dung Nham","art_template":"pets/bank_pet/15"},{"id":"item-98788","name_vi":"Thỏ Ngọc Tinh Tú Vô Hình Thiêng Liêng","category":"pets","subtype_vi":"Thú Giữ Kho","slot":"pet","level_req":12,"rarity":"uncommon","rarity_vi":"Khá","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":554,"sellback_gold":138,"palette":"#5D6D7E","theme_vi":"Tinh Tú","art_template":"pets/bank_pet/72"},{"id":"item-58701","name_vi":"Rồng Con Thời Gian Bùng Nổ Bất Diệt","category":"pets","subtype_vi":"Thú Giữ Kho","slot":"pet","level_req":11,"rarity":"common","rarity_vi":"Thường","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":413,"sellback_gold":103,"palette":"#AEB6BF","theme_vi":"Thời Gian","art_template":"pets/bank_pet/15"},{"id":"item-45665","name_vi":"Cú Đêm Sa Mạc Ma Mị Rực Rỡ","category":"pets","subtype_vi":"Thú Cưng","slot":"pet","level_req":8,"rarity":"uncommon","rarity_vi":"Khá","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":278,"sellback_gold":69,"palette":"#D4AC0D","theme_vi":"Sa Mạc","art_template":"pets/pet/16"},{"id":"item-81897","name_vi":"Cáo Lửa Ác Quỷ Đóng Băng Rực Rỡ","category":"pets","subtype_vi":"Thú Chiến Đấu","slot":"pet","level_req":5,"rarity":"uncommon","rarity_vi":"Khá","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":0,"sellback_gold":0,"palette":"#7D3C98","theme_vi":"Ác Quỷ","art_template":"pets/battle_pet/17"},{"id":"item-54810","name_vi":"Dơi Ma Hư Không Tinh Xảo Tận Thế","category":"pets","subtype_vi":"Thú Giữ Kho","slot":"pet","level_req":1,"rarity":"common","rarity_vi":"Thường","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":53,"sellback_gold":13,"palette":"#2E4053","theme_vi":"Hư Không","art_template":"pets/bank_pet/69"},{"id":"item-29688","name_vi":"Rồng Con Tương Lai Bất Khuất Thiêng Liêng","category":"pets","subtype_vi":"Thú Cưng","slot":"pet","level_req":11,"rarity":"epic","rarity_vi":"Sử Thi","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":660,"sellback_gold":165,"palette":"#48C9B0","theme_vi":"Tương Lai","art_template":"pets/pet/43"},{"id":"item-15254","name_vi":"Thỏ Ngọc Sấm Sét Ma Mị Bất Diệt","category":"pets","subtype_vi":"Thú Chiến Đấu","slot":"pet","level_req":4,"rarity":"uncommon","rarity_vi":"Khá","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":112,"sellback_gold":28,"palette":"#F7DC6F","theme_vi":"Sấm Sét","art_template":"pets/battle_pet/20"},{"id":"item-90500","name_vi":"Dây Chuyền Lụa Tiên Sấm Sét U Tối Nguyên Sơ","category":"necklaces","subtype_vi":"Dây Chuyền","slot":"necklace","level_req":9,"rarity":"common","rarity_vi":"Thường","fashion_only":false,"stats":{"power":30,"str":6,"int":13,"dex":10,"end":11,"luck":3},"damage_min":24,"damage_max":38,"price_gold":293,"sellback_gold":73,"palette":"#F7DC6F","theme_vi":"Sấm Sét","art_template":"necklaces/necklace/61"},{"id":"item-65249","name_vi":"Bùa Hộ Mệnh Hắc Diện Thạch Dung Nham Vô Hình U Ám","category":"necklaces","subtype_vi":"Bùa Hộ Mệnh","slot":"necklace","level_req":4,"rarity":"common","rarity_vi":"Thường","fashion_only":false,"stats":{"power":19,"str":7,"int":4,"dex":3,"end":2,"luck":0},"damage_min":15,"damage_max":24,"price_gold":98,"sellback_gold":24,"palette":"#CA6F1E","theme_vi":"Dung Nham","art_template":"necklaces/amulet/04"},{"id":"item-41225","name_vi":"Bùa Hộ Mệnh Hắc Diện Thạch Địa Ngục U Tối Định Mệnh","category":"necklaces","subtype_vi":"Bùa Hộ Mệnh","slot":"necklace","level_req":6,"rarity":"legendary","rarity_vi":"Huyền Thoại","fashion_only":false,"stats":{"power":44,"str":7,"int":20,"dex":15,"end":20,"luck":2},"damage_min":35,"damage_max":55,"price_gold":300,"sellback_gold":75,"palette":"#641E16","theme_vi":"Địa Ngục","art_template":"necklaces/amulet/58"},{"id":"item-65991","name_vi":"Dây Chuyền Da Rồng Hư Không Lạnh Giá Thầm Lặng","category":"necklaces","subtype_vi":"Dây Chuyền","slot":"necklace","level_req":7,"rarity":"uncommon","rarity_vi":"Khá","fashion_only":false,"stats":{"power":29,"str":7,"int":14,"dex":8,"end":8,"luck":1},"damage_min":23,"damage_max":36,"price_gold":226,"sellback_gold":56,"palette":"#2E4053","theme_vi":"Hư Không","art_template":"necklaces/necklace/63"},{"id":"item-90498","name_vi":"Dây Chuyền Da Rồng Bình Minh Cuồng Bạo Bất Diệt","category":"necklaces","subtype_vi":"Dây Chuyền","slot":"necklace","level_req":9,"rarity":"legendary","rarity_vi":"Huyền Thoại","fashion_only":false,"stats":{"power":57,"str":18,"int":16,"dex":15,"end":13,"luck":13},"damage_min":46,"damage_max":71,"price_gold":556,"sellback_gold":139,"palette":"#F2B25C","theme_vi":"Bình Minh","art_template":"necklaces/necklace/37"},{"id":"item-72280","name_vi":"Dây Chuyền Pha Lê Rừng Sâu Hoang Dã Khải Hoàn","category":"necklaces","subtype_vi":"Dây Chuyền","slot":"necklace","level_req":11,"rarity":"uncommon","rarity_vi":"Khá","fashion_only":false,"stats":{"power":39,"str":14,"int":13,"dex":7,"end":5,"luck":6},"damage_min":31,"damage_max":49,"price_gold":474,"sellback_gold":118,"palette":"#5F7D3A","theme_vi":"Rừng Sâu","art_template":"necklaces/necklace/39"},{"id":"item-88474","name_vi":"Bùa Hộ Mệnh Gỗ Cổ Giáng Sinh Sấm Động Khải Hoàn","category":"necklaces","subtype_vi":"Bùa Hộ Mệnh","slot":"necklace","level_req":12,"rarity":"common","rarity_vi":"Thường","fashion_only":false,"stats":{"power":36,"str":15,"int":13,"dex":8,"end":8,"luck":5},"damage_min":29,"damage_max":45,"price_gold":482,"sellback_gold":120,"palette":"#C0392B","theme_vi":"Giáng Sinh","art_template":"necklaces/amulet/68"},{"id":"item-68945","name_vi":"Bùa Hộ Mệnh Gỗ Cổ Cổ Đại Chiến Binh Định Mệnh","category":"necklaces","subtype_vi":"Bùa Hộ Mệnh","slot":"necklace","level_req":10,"rarity":"rare","rarity_vi":"Hiếm","fashion_only":false,"stats":{"power":43,"str":17,"int":7,"dex":11,"end":10,"luck":7},"damage_min":34,"damage_max":54,"price_gold":0,"sellback_gold":0,"palette":"#935116","theme_vi":"Cổ Đại","art_template":"necklaces/amulet/58"},{"id":"item-69540","name_vi":"Dây Chuyền Hắc Diện Thạch Dung Nham Tinh Xảo Cuồng Nộ","category":"necklaces","subtype_vi":"Dây Chuyền","slot":"necklace","level_req":9,"rarity":"uncommon","rarity_vi":"Khá","fashion_only":false,"stats":{"power":34,"str":7,"int":7,"dex":11,"end":12,"luck":3},"damage_min":27,"damage_max":42,"price_gold":0,"sellback_gold":0,"palette":"#CA6F1E","theme_vi":"Dung Nham","art_template":"necklaces/necklace/21"},{"id":"item-74553","name_vi":"Bùa Hộ Mệnh Pha Lê Hư Không Sơn Lâm Tối Thượng","category":"necklaces","subtype_vi":"Bùa Hộ Mệnh","slot":"necklace","level_req":10,"rarity":"rare","rarity_vi":"Hiếm","fashion_only":false,"stats":{"power":43,"str":5,"int":10,"dex":21,"end":18,"luck":5},"damage_min":34,"damage_max":54,"price_gold":472,"sellback_gold":118,"palette":"#2E4053","theme_vi":"Hư Không","art_template":"necklaces/amulet/30"},{"id":"item-75948","name_vi":"Bùa Hộ Mệnh Thép Ngọc Bích Vương Giả Bất Diệt","category":"necklaces","subtype_vi":"Bùa Hộ Mệnh","slot":"necklace","level_req":12,"rarity":"common","rarity_vi":"Thường","fashion_only":false,"stats":{"power":36,"str":9,"int":14,"dex":7,"end":5,"luck":6},"damage_min":29,"damage_max":45,"price_gold":482,"sellback_gold":120,"palette":"#148F77","theme_vi":"Ngọc Bích","art_template":"necklaces/amulet/24"},{"id":"item-60447","name_vi":"Dây Chuyền Mithril Hồng Ngọc Rực Lửa Thầm Lặng","category":"necklaces","subtype_vi":"Dây Chuyền","slot":"necklace","level_req":9,"rarity":"common","rarity_vi":"Thường","fashion_only":false,"stats":{"power":30,"str":10,"int":9,"dex":5,"end":7,"luck":4},"damage_min":24,"damage_max":38,"price_gold":0,"sellback_gold":0,"palette":"#922B21","theme_vi":"Hồng Ngọc","art_template":"necklaces/necklace/69"},{"id":"item-64932","name_vi":"Dây Chuyền Da Rồng Ngọc Bích Thiêng Thánh Cuồng Nộ","category":"necklaces","subtype_vi":"Dây Chuyền","slot":"necklace","level_req":1,"rarity":"uncommon","rarity_vi":"Khá","fashion_only":false,"stats":{"power":14,"str":4,"int":6,"dex":7,"end":5,"luck":1},"damage_min":11,"damage_max":18,"price_gold":60,"sellback_gold":15,"palette":"#148F77","theme_vi":"Ngọc Bích","art_template":"necklaces/necklace/09"},{"id":"item-65941","name_vi":"Bùa Hộ Mệnh Thép Tuyết Trắng Đóng Băng Huyền Thoại","category":"necklaces","subtype_vi":"Bùa Hộ Mệnh","slot":"necklace","level_req":2,"rarity":"common","rarity_vi":"Thường","fashion_only":false,"stats":{"power":14,"str":3,"int":3,"dex":3,"end":3,"luck":1},"damage_min":11,"damage_max":18,"price_gold":62,"sellback_gold":15,"palette":"#D6EAF8","theme_vi":"Tuyết Trắng","art_template":"necklaces/amulet/38"},{"id":"item-45296","name_vi":"Dây Chuyền Mithril Ngọc Bích Nguyền Rủa Thầm Lặng","category":"necklaces","subtype_vi":"Dây Chuyền","slot":"necklace","level_req":5,"rarity":"uncommon","rarity_vi":"Khá","fashion_only":false,"stats":{"power":24,"str":5,"int":11,"dex":9,"end":6,"luck":6},"damage_min":19,"damage_max":30,"price_gold":143,"sellback_gold":35,"palette":"#148F77","theme_vi":"Ngọc Bích","art_template":"necklaces/necklace/17"},{"id":"item-97862","name_vi":"Bùa Hộ Mệnh Thép Biển Sâu Chiến Binh Thanh Khiết","category":"necklaces","subtype_vi":"Bùa Hộ Mệnh","slot":"necklace","level_req":12,"rarity":"rare","rarity_vi":"Hiếm","fashion_only":false,"stats":{"power":49,"str":9,"int":5,"dex":12,"end":20,"luck":6},"damage_min":39,"damage_max":61,"price_gold":0,"sellback_gold":0,"palette":"#2471A3","theme_vi":"Biển Sâu","art_template":"necklaces/amulet/16"},{"id":"item-19101","name_vi":"Thảm Vàng Tuyết Trắng Ma Mị Vĩnh Hằng","category":"grounds","subtype_vi":"Thảm","slot":"ground","level_req":7,"rarity":"uncommon","rarity_vi":"Khá","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":0,"sellback_gold":0,"palette":"#D6EAF8","theme_vi":"Tuyết Trắng","art_template":"grounds/rug/51"},{"id":"item-17541","name_vi":"Hào Quang Mặt Đất Gỗ Cổ Sấm Sét Rực Lửa Thanh Khiết","category":"grounds","subtype_vi":"Hào Quang Mặt Đất","slot":"ground","level_req":8,"rarity":"mythic","rarity_vi":"Thần Thoại","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":0,"sellback_gold":0,"palette":"#F7DC6F","theme_vi":"Sấm Sét","art_template":"grounds/ground_aura/52"},{"id":"item-11125","name_vi":"Thảm Vàng Cổ Đại Phúc Lành Thiêng Liêng","category":"grounds","subtype_vi":"Thảm","slot":"ground","level_req":2,"rarity":"common","rarity_vi":"Thường","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":62,"sellback_gold":15,"palette":"#935116","theme_vi":"Cổ Đại","art_template":"grounds/rug/42"},{"id":"item-39809","name_vi":"Dấu Chân Thép Tuyết Trắng Hùng Vĩ Huyền Thoại","category":"grounds","subtype_vi":"Dấu Chân","slot":"ground","level_req":6,"rarity":"common","rarity_vi":"Thường","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":158,"sellback_gold":39,"palette":"#D6EAF8","theme_vi":"Tuyết Trắng","art_template":"grounds/trail/50"},{"id":"item-21732","name_vi":"Dấu Chân Pha Lê Dung Nham Hải Triều Rực Rỡ","category":"grounds","subtype_vi":"Dấu Chân","slot":"ground","level_req":9,"rarity":"common","rarity_vi":"Thường","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":0,"sellback_gold":0,"palette":"#CA6F1E","theme_vi":"Dung Nham","art_template":"grounds/trail/53"},{"id":"item-65339","name_vi":"Dấu Chân Mithril Giáng Sinh U Tối U Ám","category":"grounds","subtype_vi":"Dấu Chân","slot":"ground","level_req":9,"rarity":"common","rarity_vi":"Thường","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":293,"sellback_gold":73,"palette":"#C0392B","theme_vi":"Giáng Sinh","art_template":"grounds/trail/41"},{"id":"item-70703","name_vi":"Hào Quang Mặt Đất Hắc Diện Thạch Địa Ngục Phúc Lành Định Mệnh","category":"grounds","subtype_vi":"Hào Quang Mặt Đất","slot":"ground","level_req":1,"rarity":"common","rarity_vi":"Thường","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":53,"sellback_gold":13,"palette":"#641E16","theme_vi":"Địa Ngục","art_template":"grounds/ground_aura/25"},{"id":"item-42624","name_vi":"Thảm Pha Lê Cổ Đại Hải Triều Huyền Thoại","category":"grounds","subtype_vi":"Thảm","slot":"ground","level_req":9,"rarity":"rare","rarity_vi":"Hiếm","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":395,"sellback_gold":98,"palette":"#935116","theme_vi":"Cổ Đại","art_template":"grounds/rug/09"},{"id":"item-12047","name_vi":"Hào Quang Mặt Đất Gỗ Cổ Giáng Sinh U Tối Định Mệnh","category":"grounds","subtype_vi":"Hào Quang Mặt Đất","slot":"ground","level_req":10,"rarity":"legendary","rarity_vi":"Huyền Thoại","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":665,"sellback_gold":166,"palette":"#C0392B","theme_vi":"Giáng Sinh","art_template":"grounds/ground_aura/46"},{"id":"item-76362","name_vi":"Thảm Thép Ngọc Bích Lạnh Giá Thanh Khiết","category":"grounds","subtype_vi":"Thảm","slot":"ground","level_req":7,"rarity":"rare","rarity_vi":"Hiếm","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":265,"sellback_gold":66,"palette":"#148F77","theme_vi":"Ngọc Bích","art_template":"grounds/rug/27"},{"id":"item-34199","name_vi":"Hào Quang Mặt Đất Gỗ Cổ Dung Nham Hoang Dã Cuồng Nộ","category":"grounds","subtype_vi":"Hào Quang Mặt Đất","slot":"ground","level_req":7,"rarity":"common","rarity_vi":"Thường","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":197,"sellback_gold":49,"palette":"#CA6F1E","theme_vi":"Dung Nham","art_template":"grounds/ground_aura/19"},{"id":"item-16474","name_vi":"Hào Quang Mặt Đất Hắc Diện Thạch Hư Không Đóng Băng Thầm Lặng","category":"grounds","subtype_vi":"Hào Quang Mặt Đất","slot":"ground","level_req":8,"rarity":"common","rarity_vi":"Thường","fashion_only":true,"stats":{"power":0,"str":0,"int":0,"dex":0,"end":0,"luck":0},"damage_min":0,"damage_max":0,"price_gold":242,"sellback_gold":60,"palette":"#2E4053","theme_vi":"Hư Không","art_template":"grounds/ground_aura/28"},{"id":"item-22945","name_vi":"Vật Phẩm Quest Tuyết Trắng Thép Vương Giả Định Mệnh","category":"misc","subtype_vi":"Vật Phẩm Quest","slot":"misc","level_req":7,"rarity":"common","rarity_vi":"Thường","fashion_only":false,"stats":{"power":25,"str":4,"int":3,"dex":8,"end":5,"luck":3},"damage_min":20,"damage_max":31,"price_gold":197,"sellback_gold":49,"palette":"#D6EAF8","theme_vi":"Tuyết Trắng","art_template":"misc/quest_item/39"},{"id":"item-74811","name_vi":"Tăng Tốc Lam Ngọc Vàng Hùng Vĩ Vô Song","category":"misc","subtype_vi":"Tăng Tốc","slot":"misc","level_req":8,"rarity":"common","rarity_vi":"Thường","fashion_only":false,"stats":{"power":28,"str":11,"int":9,"dex":6,"end":9,"luck":2},"damage_min":22,"damage_max":35,"price_gold":242,"sellback_gold":60,"palette":"#1A5276","theme_vi":"Lam Ngọc","art_template":"misc/boost/72"},{"id":"item-89128","name_vi":"Thuốc Thiên Thần Adamant Phúc Lành Vô Song","category":"misc","subtype_vi":"Thuốc","slot":"misc","level_req":1,"rarity":"uncommon","rarity_vi":"Khá","fashion_only":false,"stats":{"power":14,"str":4,"int":4,"dex":5,"end":3,"luck":3},"damage_min":11,"damage_max":18,"price_gold":0,"sellback_gold":0,"palette":"#F9E79F","theme_vi":"Thiên Thần","art_template":"misc/potion/13"},{"id":"item-32257","name_vi":"Vật Phẩm Quest Thiên Đường Thép U Tối Tận Thế","category":"misc","subtype_vi":"Vật Phẩm Quest","slot":"misc","level_req":2,"rarity":"uncommon","rarity_vi":"Khá","fashion_only":false,"stats":{"power":17,"str":3,"int":7,"dex":7,"end":5,"luck":0},"damage_min":14,"damage_max":21,"price_gold":71,"sellback_gold":17,"palette":"#FDEDEC","theme_vi":"Thiên Đường","art_template":"misc/quest_item/30"},{"id":"item-70811","name_vi":"Nguyên Liệu Tinh Tú Hắc Diện Thạch Chói Sáng Thiêng Liêng","category":"misc","subtype_vi":"Nguyên Liệu","slot":"misc","level_req":10,"rarity":"common","rarity_vi":"Thường","fashion_only":false,"stats":{"power":32,"str":15,"int":11,"dex":10,"end":7,"luck":0},"damage_min":26,"damage_max":40,"price_gold":350,"sellback_gold":87,"palette":"#5D6D7E","theme_vi":"Tinh Tú","art_template":"misc/material/42"},{"id":"item-44693","name_vi":"Tăng Tốc Tử Tinh Adamant Thiên Không Huyền Thoại","category":"misc","subtype_vi":"Tăng Tốc","slot":"misc","level_req":8,"rarity":"epic","rarity_vi":"Sử Thi","fashion_only":false,"stats":{"power":44,"str":5,"int":20,"dex":16,"end":6,"luck":1},"damage_min":35,"damage_max":55,"price_gold":387,"sellback_gold":96,"palette":"#6C3483","theme_vi":"Tử Tinh","art_template":"misc/boost/40"},{"id":"item-21747","name_vi":"Nguyên Liệu Giáng Sinh Mithril Huyền Bí Nguyên Sơ","category":"misc","subtype_vi":"Nguyên Liệu","slot":"misc","level_req":10,"rarity":"uncommon","rarity_vi":"Khá","fashion_only":false,"stats":{"power":37,"str":8,"int":7,"dex":13,"end":7,"luck":9},"damage_min":30,"damage_max":46,"price_gold":402,"sellback_gold":100,"palette":"#C0392B","theme_vi":"Giáng Sinh","art_template":"misc/material/18"},{"id":"item-11907","name_vi":"Vật Phẩm Quest Hư Không Bạc Nguyền Rủa Huyền Thoại","category":"misc","subtype_vi":"Vật Phẩm Quest","slot":"misc","level_req":7,"rarity":"common","rarity_vi":"Thường","fashion_only":false,"stats":{"power":25,"str":9,"int":11,"dex":5,"end":3,"luck":6},"damage_min":20,"damage_max":31,"price_gold":197,"sellback_gold":49,"palette":"#2E4053","theme_vi":"Hư Không","art_template":"misc/quest_item/43"},{"id":"item-54014","name_vi":"Vật Phẩm Quest Địa Ngục Gỗ Cổ Sơn Lâm Rực Rỡ","category":"misc","subtype_vi":"Vật Phẩm Quest","slot":"misc","level_req":12,"rarity":"uncommon","rarity_vi":"Khá","fashion_only":false,"stats":{"power":42,"str":7,"int":12,"dex":11,"end":7,"luck":11},"damage_min":34,"damage_max":52,"price_gold":554,"sellback_gold":138,"palette":"#641E16","theme_vi":"Địa Ngục","art_template":"misc/quest_item/56"},{"id":"item-52842","name_vi":"Vật Phẩm Quest Ngọc Bích Da Rồng Chiến Binh Vĩnh Hằng","category":"misc","subtype_vi":"Vật Phẩm Quest","slot":"misc","level_req":12,"rarity":"uncommon","rarity_vi":"Khá","fashion_only":false,"stats":{"power":42,"str":14,"int":15,"dex":7,"end":8,"luck":8},"damage_min":34,"damage_max":52,"price_gold":554,"sellback_gold":138,"palette":"#148F77","theme_vi":"Ngọc Bích","art_template":"misc/quest_item/60"},{"id":"item-84387","name_vi":"Nguyên Liệu Tương Lai Bạc Nguyền Rủa Tận Thế","category":"misc","subtype_vi":"Nguyên Liệu","slot":"misc","level_req":5,"rarity":"common","rarity_vi":"Thường","fashion_only":false,"stats":{"power":21,"str":5,"int":4,"dex":5,"end":10,"luck":5},"damage_min":17,"damage_max":26,"price_gold":0,"sellback_gold":0,"palette":"#48C9B0","theme_vi":"Tương Lai","art_template":"misc/material/69"},{"id":"item-05440","name_vi":"Vật Phẩm Quest Xương Trắng Lụa Tiên Rực Lửa Định Mệnh","category":"misc","subtype_vi":"Vật Phẩm Quest","slot":"misc","level_req":7,"rarity":"uncommon","rarity_vi":"Khá","fashion_only":false,"stats":{"power":29,"str":10,"int":7,"dex":11,"end":11,"luck":5},"damage_min":23,"damage_max":36,"price_gold":226,"sellback_gold":56,"palette":"#EAEDED","theme_vi":"Xương Trắng","art_template":"misc/quest_item/23"},{"id":"item-85343","name_vi":"Vật Phẩm Quest Anh Đào Ngọc Nguyền Rủa Định Mệnh","category":"misc","subtype_vi":"Vật Phẩm Quest","slot":"misc","level_req":7,"rarity":"uncommon","rarity_vi":"Khá","fashion_only":false,"stats":{"power":29,"str":6,"int":13,"dex":7,"end":4,"luck":2},"damage_min":23,"damage_max":36,"price_gold":226,"sellback_gold":56,"palette":"#F5B7B1","theme_vi":"Anh Đào","art_template":"misc/quest_item/51"},{"id":"item-21236","name_vi":"Vật Phẩm Quest Thiên Đường Adamant Phúc Lành U Ám","category":"misc","subtype_vi":"Vật Phẩm Quest","slot":"misc","level_req":2,"rarity":"uncommon","rarity_vi":"Khá","fashion_only":false,"stats":{"power":17,"str":3,"int":7,"dex":6,"end":3,"luck":1},"damage_min":14,"damage_max":21,"price_gold":71,"sellback_gold":17,"palette":"#FDEDEC","theme_vi":"Thiên Đường","art_template":"misc/quest_item/10"},{"id":"item-43016","name_vi":"Huy Hiệu Tử Tinh Lụa Tiên Thanh Nhã Tối Thượng","category":"misc","subtype_vi":"Huy Hiệu","slot":"misc","level_req":4,"rarity":"common","rarity_vi":"Thường","fashion_only":false,"stats":{"power":19,"str":4,"int":9,"dex":4,"end":3,"luck":6},"damage_min":15,"damage_max":24,"price_gold":0,"sellback_gold":0,"palette":"#6C3483","theme_vi":"Tử Tinh","art_template":"misc/token/72"},{"id":"item-18222","name_vi":"Thuốc Bí Ngô Ma Gỗ Cổ Chiến Binh Nguyên Sơ","category":"misc","subtype_vi":"Thuốc","slot":"misc","level_req":6,"rarity":"uncommon","rarity_vi":"Khá","fashion_only":false,"stats":{"power":27,"str":6,"int":9,"dex":9,"end":4,"luck":2},"damage_min":22,"damage_max":34,"price_gold":181,"sellback_gold":45,"palette":"#E67E22","theme_vi":"Bí Ngô Ma","art_template":"misc/potion/22"}];
+var ITEM_BY_ID = {}; ITEMS.forEach(function(it){ ITEM_BY_ID[it.id]=it; });
+var CAT_VI = {weapons:"Vũ khí",armors:"Giáp",helmets_hoods:"Mũ",capes_back:"Cape / Cánh",pets:"Pet",
+  necklaces:"Dây chuyền",grounds:"Hào quang",misc:"Đồ linh tinh"};
+var SLOT_VI = {weapon:"Vũ khí",armor:"Giáp",helm:"Mũ",cape:"Cape / Cánh",pet:"Pet",necklace:"Dây chuyền",ground:"Hào quang",misc:"Linh tinh"};
+var EQUIP_SLOTS = ["weapon","armor","helm","cape","pet","necklace","ground"];
+
+var CLASSES = [
+ {id:"knight",name:"Kiếm Sĩ Bình Minh",role:"Cận chiến cân bằng · farm lan tốt",
+  armor:"#F3E9D2",trim:"#9E2B25",cape:"#9E2B25",weapon:"sword",wcolor:"#dfe7ee",fx:"#F2B25C",
+  hp:150,mp:80,atk:16,def:6,speed:235,range:78,atkRate:.55,
+  skills:[
+   {name:"Kiếm Khí Ngang",mana:10,cd:4,desc:"Phóng kiếm khí xuyên thẳng, trúng mọi quái trên đường"},
+   {name:"Vũ Kiếm Xoáy",mana:16,cd:7,desc:"Xoay kiếm quanh người, sát thương lan gần"},
+   {name:"Nhảy Bổ Nứt Đất",mana:18,cd:9,desc:"Bổ xuống nứt đất, choáng quái quanh điểm rơi"},
+   {name:"Mưa Kiếm Ánh Sáng",mana:34,cd:18,desc:"Tuyệt kỹ: mưa kiếm vàng trút xuống diện rộng"}]},
+ {id:"mage",name:"Pháp Sư Hỏa Diễm",role:"Pháp thuật diện rộng · máu mỏng",
+  armor:"#7a2d20",trim:"#F2B25C",cape:"#5d1f16",weapon:"staff",wcolor:"#8a5a2b",fx:"#ff7a2f",
+  hp:105,mp:130,atk:19,def:3,speed:225,range:250,atkRate:.7,
+  skills:[
+   {name:"Tên Lửa",mana:9,cd:3.5,desc:"Tên lửa bay nhanh, cháy thêm theo thời gian"},
+   {name:"Vòng Lửa Mặt Đất",mana:18,cd:8,desc:"Dựng vòng lửa dưới chân quái, thiêu đốt liên tục"},
+   {name:"Mưa Thiên Thạch",mana:26,cd:12,desc:"5 thiên thạch rơi quanh mục tiêu"},
+   {name:"Phượng Hoàng Lửa",mana:40,cd:20,desc:"Tuyệt kỹ: phượng hoàng lửa lao xuyên, nổ lớn"}]},
+ {id:"cleric",name:"Tu Sĩ Ánh Sáng",role:"Hồi phục · bền bỉ, đánh chậm",
+  armor:"#f7f0dc",trim:"#e8b34b",cape:"#7FB2D9",weapon:"mace",wcolor:"#e8b34b",fx:"#ffe9a8",
+  hp:135,mp:120,atk:14,def:5,speed:225,range:215,atkRate:.75,
+  skills:[
+   {name:"Quang Tiễn",mana:8,cd:3,desc:"Mũi tên sáng, hồi một ít máu cho bản thân"},
+   {name:"Hồi Quang",mana:20,cd:10,desc:"Hồi lượng máu lớn ngay lập tức"},
+   {name:"Khiên Thánh",mana:16,cd:12,desc:"Khiên sáng chặn sát thương trong 6 giây"},
+   {name:"Đại Quang Minh",mana:38,cd:20,desc:"Tuyệt kỹ: cột sáng giáng xuống, vừa đau vừa hồi máu"}]},
+ {id:"assassin",name:"Thích Khách Bóng Đêm",role:"Sát thương nhanh · chí mạng, né đòn",
+  armor:"#3a2b4d",trim:"#9d6bff",cape:"#241722",weapon:"daggers",wcolor:"#cbb7ff",fx:"#b388ff",
+  hp:115,mp:95,atk:17,def:4,speed:275,range:72,atkRate:.38,
+  skills:[
+   {name:"Đâm Xuyên",mana:10,cd:4,desc:"Lao xuyên qua mục tiêu, đâm chí mạng"},
+   {name:"Ảnh Vũ",mana:16,cd:7,desc:"Múa song đao 3 nhịp quanh người, rất nhanh"},
+   {name:"Ẩn Thân",mana:14,cd:12,desc:"Tàng hình 4 giây, đòn kế tiếp chí mạng chắc chắn"},
+   {name:"Ám Sát",mana:32,cd:16,desc:"Tuyệt kỹ: biến ra sau lưng mục tiêu, một đòn cực mạnh"}]}
+];
+var ROOMS = [
+ {name:"Thành Bình Minh",kind:"town",w:1700},
+ {name:"Đồng Cỏ Xương Trắng",kind:"field",w:1900},
+ {name:"Rừng Chiều Tà",kind:"forest",w:1900},
+ {name:"Đấu Trường Hiệp Sĩ Xương",kind:"arena",w:1700}
+];
+/* ================= STATE ================= */
+function freshState(){return{level:1,xp:0,gold:120,classId:"knight",room:0,
+  bag:[],equipped:{},questStage:0,questKills:0,bossKills:0,shopSeed:0};}
+var S=freshState();
+/* starter gear: 2 món rẻ nhất cấp thấp từ mẫu catalog */
+(function(){var pool=ITEMS.filter(function(i){return i.level_req<=3&&(i.category==="weapons"||i.category==="armors")&&!i.fashion_only;})
+  .sort(function(a,b){return a.level_req-b.level_req||a.stats.power-b.stats.power;});
+  var w=pool.filter(function(i){return i.category==="weapons"&&i.level_req<=2;})
+    .sort(function(a,b){return parseInt(b.palette.slice(1),16)-parseInt(a.palette.slice(1),16);})[0]
+    ||pool.filter(function(i){return i.category==="weapons";})[0];
+  var a=pool.filter(function(i){return i.category==="armors";})[0];
+  if(w){S.bag.push(w.id);S.equipped.weapon=w.id;}
+  if(a){S.bag.push(a.id);S.equipped.armor=a.id;}})();
+
+function cls(){return CLASSES.filter(function(c){return c.id===S.classId;})[0]||CLASSES[0];}
+function equippedItems(){return EQUIP_SLOTS.map(function(s){return ITEM_BY_ID[S.equipped[s]];}).filter(Boolean);}
+function itemBonus(it){ /* quy đổi chỉ số gốc catalog -> bonus slice */
+  if(!it||it.fashion_only)return{atk:0,hp:0,mp:0,def:0,crit:0};
+  var st=it.stats||{};
+  return{atk:Math.round((st.power||0)/7)+Math.round(((it.damage_min||0)+(it.damage_max||0))/40),
+    hp:Math.round((st.end||0)*1.6),mp:Math.round((st.int||0)*1.1),
+    def:Math.round((st.end||0)/9),crit:Math.min(18,Math.round((st.luck||0)/4))};}
+function derived(){var c=cls(),d={maxHp:c.hp+(S.level-1)*16,maxMp:c.mp+(S.level-1)*7,
+    atk:c.atk+(S.level-1)*2.2,def:c.def,crit:8,speed:c.speed};
+  equippedItems().forEach(function(it){var b=itemBonus(it);
+    d.maxHp+=b.hp;d.maxMp+=b.mp;d.atk+=b.atk;d.def+=b.def;d.crit+=b.crit;});
+  return d;}
+function xpNeed(){return 60+(S.level-1)*55;}
+function shopPrice(it){return Math.max(it.price_gold||0, 24+it.level_req*16+Math.round((it.stats.power||0)*1.6));}
+function slotOf(it){return it.slot==="misc"?"misc":it.slot;}
+function fmt(n){return Math.round(n).toLocaleString("vi-VN");}
+
+var P={x:300,y:0,face:1,hp:150,mp:80,vx:0,walk:0,atkT:0,atkAnim:0,hurtT:0,deadT:0,
+  target:null,moveTo:null,shield:0,shieldT:0,stealthT:0,critNext:false,cds:[0,0,0,0],castT:0};
+var camX=0,shake=0,time=0,enemies=[],projectiles=[],particles=[],floaters=[],zonesFx=[],telegraphs=[];
+var boss=null,bossAnnounced=false;
+function resetVitals(){var d=derived();P.hp=d.maxHp;P.mp=d.maxMp;}
+resetVitals();
+
+/* ================= DOM helpers ================= */
+function $(id){return document.getElementById(id);}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
+function toast(msg,kind){var t=document.createElement("div");t.className="toast"+(kind?" "+kind:"");
+  t.textContent=msg;$("toasts").appendChild(t);
+  setTimeout(function(){t.style.opacity="0";t.style.transition="opacity .4s";},2600);
+  setTimeout(function(){t.remove();},3100);
+  while($("toasts").children.length>3)$("toasts").firstChild.remove();}
+function questText(){
+  if(S.questStage===0)return "Diệt lính xương ở Đồng Cỏ Xương Trắng / Rừng Chiều Tà: "+Math.min(S.questKills,8)+"/8";
+  if(S.questStage===1)return "Vào Đấu Trường (phòng cuối bên phải) và hạ Hiệp Sĩ Xương";
+  return "Đã hạ Hiệp Sĩ Xương "+S.bossKills+" lần. Farm đồ hiếm, đổi class, săn bộ đẹp!";}
+function syncHud(){var d=derived();
+  P.hp=Math.min(P.hp,d.maxHp);P.mp=Math.min(P.mp,d.maxMp);
+  $("lvlNum").textContent=S.level;
+  $("hpFill").style.transform="scaleX("+Math.max(0,P.hp/d.maxHp)+")";
+  $("mpFill").style.transform="scaleX("+Math.max(0,P.mp/d.maxMp)+")";
+  $("xpFill").style.transform="scaleX("+Math.min(1,S.xp/xpNeed())+")";
+  $("hpText").textContent=Math.ceil(P.hp)+" / "+d.maxHp;
+  $("mpText").textContent=Math.ceil(P.mp)+" / "+d.maxMp;
+  $("goldNum").textContent=fmt(S.gold);
+  $("classChip").textContent=cls().name;
+  $("questText").textContent=questText();
+  $("roomTag").textContent=ROOMS[S.room].name;
+  $("bagCount").textContent=S.bag.length?" ("+S.bag.length+")":"";
+  var bb=$("bossBar");
+  if(boss&&!boss.dead&&S.room===3){bb.style.display="block";
+    $("bossName").textContent="Hiệp Sĩ Xương"+(boss.phase2?" — Lửa Tím Thịnh Nộ":"");
+    $("bossFill").style.width=Math.max(0,boss.hp/boss.maxHp*100)+"%";
+    bb.className=boss.phase2?"phase2":"";bb.id="bossBar";
+  }else bb.style.display="none";
+}
+
+/* ================= Panels ================= */
+var openPanel=null;
+function showPanel(id){["panelClass","panelBag","panelShop","panelHelp"].forEach(function(p){
+    $(p).classList.toggle("open",p===id);});
+  openPanel=id;$("scrim").style.display=id?"block":"none";
+  if(id==="panelClass")renderClasses();
+  if(id==="panelBag")renderBag();
+  if(id==="panelShop")renderShop();}
+function closePanels(){showPanel(null);}
+$("scrim").addEventListener("click",closePanels);
+document.querySelectorAll("[data-close]").forEach(function(b){b.addEventListener("click",closePanels);});
+$("btnClass").addEventListener("click",function(){showPanel("panelClass");});
+$("btnBag").addEventListener("click",function(){showPanel("panelBag");});
+$("btnHelp").addEventListener("click",function(){showPanel("panelHelp");});
+$("btnShop").addEventListener("click",function(){
+  if(S.room!==0){toast("Thương nhân Lão Hạc ở Thành Bình Minh — quay về phòng đầu bên trái nhé.","warn");return;}
+  showPanel("panelShop");});
+
+function renderClasses(){$("classList").innerHTML=CLASSES.map(function(c){
+  return '<button type="button" class="classCard'+(c.id===S.classId?" active":"")+'" data-class="'+c.id+'">'+
+   '<span class="sw" style="background:linear-gradient(150deg,'+c.armor+' 55%,'+c.cape+')"></span><span>'+
+   '<b>'+esc(c.name)+'</b>'+(c.id===S.classId?' <span class="role">· Đang mặc</span>':"")+
+   '<div class="role">'+esc(c.role)+'</div><ul>'+
+   c.skills.map(function(s,i){return "<li><b>"+(i+1)+". "+esc(s.name)+"</b> — "+esc(s.desc)+"</li>";}).join("")+
+   "</ul></span></button>";}).join("");
+  $("classList").querySelectorAll("[data-class]").forEach(function(b){
+    b.addEventListener("click",function(){switchClass(b.getAttribute("data-class"));});});}
+function switchClass(id){if(id===S.classId){closePanels();return;}
+  var d0=derived(),hpR=P.hp/d0.maxHp,mpR=P.mp/d0.maxMp;
+  S.classId=id;var d=derived();P.hp=Math.max(1,d.maxHp*hpR);P.mp=d.maxMp*mpR;
+  P.cds=[0,0,0,0];buildSkillBar();renderClasses();syncHud();
+  burst(P.x,groundY()-70,cls().fx,26,180);
+  toast("Đã mặc giáp "+cls().name+" — 4 skill đã đổi!");closePanels();}
+
+var ICONS={weapons:'<path d="M5 19L16 8M14 4l6 6-3 1-4-4zM4 15l5 5-2 2-5-5z"/>',
+ armors:'<path d="M12 3l7 3v5c0 5-3.5 8-7 10-3.5-2-7-5-7-10V6z"/>',
+ helmets_hoods:'<path d="M4 15a8 8 0 0116 0zM4 15h16M12 7v8"/>',
+ capes_back:'<path d="M7 3h10l3 18c-5-3-11-3-16 0z"/>',
+ pets:'<circle cx="8" cy="9" r="2.4"/><circle cx="16" cy="9" r="2.4"/><ellipse cx="12" cy="15" rx="5" ry="4"/>',
+ necklaces:'<path d="M5 4a8 8 0 0014 0M12 14l3 4-3 3-3-3z"/>',
+ grounds:'<ellipse cx="12" cy="15" rx="9" ry="4"/><ellipse cx="12" cy="15" rx="4.5" ry="2"/>',
+ misc:'<path d="M6 8h12l-1.5 12h-9zM9 8a3 3 0 016 0"/>'};
+function itemIcon(it){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">'+(ICONS[it.category]||ICONS.misc)+"</svg>";}
+function itemMeta(it){var b=itemBonus(it),bits=[];
+  bits.push('<span class="rar-'+it.rarity+'">'+esc(it.rarity_vi)+"</span>");
+  bits.push(esc(CAT_VI[it.category]||it.category)+" · "+esc(it.subtype_vi));
+  bits.push("Cấp "+it.level_req);
+  if(it.fashion_only)bits.push("Thời trang");
+  else{var bb=[];if(b.atk)bb.push("+"+b.atk+" công");if(b.hp)bb.push("+"+b.hp+" HP");
+    if(b.mp)bb.push("+"+b.mp+" mana");if(b.def)bb.push("+"+b.def+" thủ");if(b.crit)bb.push("+"+b.crit+"% chí mạng");
+    if(bb.length)bits.push(bb.join(" · "));}
+  bits.push(esc(it.id));
+  return bits.join(" — ");}
+function itemRow(it,actions){return '<div class="item"><span class="sw" style="background:'+esc(it.palette)+'">'+itemIcon(it)+
+  '</span><div class="info"><div class="nm">'+esc(it.name_vi)+'</div><div class="meta">'+itemMeta(it)+
+  '</div></div><div class="act">'+actions+"</div></div>";}
+
+function renderBag(){var d=derived();
+  $("statBox").innerHTML=[["Tấn công",Math.round(d.atk)],["Phòng thủ",d.def],["Chí mạng",d.crit+"%"],
+    ["HP tối đa",d.maxHp],["Mana tối đa",d.maxMp],["Tốc độ",d.speed]]
+    .map(function(x){return "<div><b>"+x[1]+"</b><span>"+x[0]+"</span></div>";}).join("");
+  $("slotBox").innerHTML=EQUIP_SLOTS.map(function(s){var it=ITEM_BY_ID[S.equipped[s]];
+    return '<div class="slot"><b>'+SLOT_VI[s]+'</b><span>'+(it?esc(it.name_vi):"— trống —")+"</span></div>";}).join("");
+  var q=($("bagSearch").value||"").toLowerCase(),f=$("bagFilter").value;
+  var list=S.bag.map(function(id){return ITEM_BY_ID[id];}).filter(Boolean)
+    .filter(function(it){return(!f||it.category===f)&&(!q||it.name_vi.toLowerCase().indexOf(q)>=0);});
+  if(!S.bag.length){$("bagList").innerHTML='<div class="empty">Túi trống. Ra Đồng Cỏ Xương Trắng đánh lính xương để nhặt đồ rơi, hoặc mua ở tiệm Lão Hạc.</div>';return;}
+  if(!list.length){$("bagList").innerHTML='<div class="empty">Không có món nào khớp bộ lọc.</div>';return;}
+  $("bagList").innerHTML=list.map(function(it){var slot=slotOf(it),worn=S.equipped[slot]===it.id;
+    var canEquip=EQUIP_SLOTS.indexOf(slot)>=0;
+    var act="";
+    if(canEquip)act+='<button type="button" class="primary" data-equip="'+it.id+'" '+(worn?"disabled":"")+">"+(worn?"Đang mặc":"Mặc")+"</button>";
+    act+='<button type="button" data-sell="'+it.id+'">Bán '+fmt(Math.max(4,Math.round(shopPrice(it)*.35)))+" vàng</button>";
+    return itemRow(it,act);}).join("");
+  $("bagList").querySelectorAll("[data-equip]").forEach(function(b){
+    b.addEventListener("click",function(){equipItem(b.getAttribute("data-equip"));});});
+  $("bagList").querySelectorAll("[data-sell]").forEach(function(b){
+    b.addEventListener("click",function(){sellItem(b.getAttribute("data-sell"));});});}
+function equipItem(id){var it=ITEM_BY_ID[id];if(!it)return;
+  if(S.level<it.level_req){toast("Cần cấp "+it.level_req+" để mặc "+it.name_vi,"warn");return;}
+  var d0=derived(),hpR=P.hp/d0.maxHp;
+  S.equipped[slotOf(it)]=id;var d=derived();P.hp=Math.max(1,d.maxHp*hpR);
+  burst(P.x,groundY()-70,it.palette,18,140);
+  toast("Đã mặc: "+it.name_vi);renderBag();syncHud();}
+function sellItem(id){var it=ITEM_BY_ID[id];if(!it)return;
+  var gain=Math.max(4,Math.round(shopPrice(it)*.35));
+  S.bag=S.bag.filter(function(x){return x!==id;});
+  Object.keys(S.equipped).forEach(function(s){if(S.equipped[s]===id)delete S.equipped[s];});
+  S.gold+=gain;toast("Đã bán "+it.name_vi+" được "+fmt(gain)+" vàng");renderBag();syncHud();}
+$("bagSearch").addEventListener("input",renderBag);
+$("bagFilter").addEventListener("change",renderBag);
+
+var shopStock=[];
+function rollShop(){var pool=ITEMS.filter(function(i){return i.level_req<=Math.max(6,S.level+5);});
+  shopStock=[];var used={};
+  /* hàng cố định theo hạt giống phiên + cấp để không nhảy mỗi lần mở */
+  var seed=20261224+S.level*97;function rnd(){seed=(seed*1103515245+12345)%2147483648;return seed/2147483648;}
+  var guard=0;
+  while(shopStock.length<42&&guard++<600){var it=pool[Math.floor(rnd()*pool.length)];
+    if(it&&!used[it.id]&&S.bag.indexOf(it.id)<0){used[it.id]=1;shopStock.push(it.id);}}
+  shopStock.sort(function(a,b){return shopPrice(ITEM_BY_ID[a])-shopPrice(ITEM_BY_ID[b]);});}
+function renderShop(){if(!shopStock.length)rollShop();
+  $("shopNote").innerHTML="Lão Hạc: “Đồ mẫu rút từ kho 100.000 món, giá vừa túi lính mới. Cậu có <b>"+fmt(S.gold)+" vàng</b>.” Hàng đổi theo cấp của cậu.";
+  var q=($("shopSearch").value||"").toLowerCase(),f=$("shopFilter").value;
+  var list=shopStock.map(function(id){return ITEM_BY_ID[id];}).filter(Boolean)
+    .filter(function(it){return S.bag.indexOf(it.id)<0&&(!f||it.category===f)&&(!q||it.name_vi.toLowerCase().indexOf(q)>=0);});
+  if(!list.length){$("shopList").innerHTML='<div class="empty">Hết hàng khớp bộ lọc. Lên cấp để Lão Hạc nhập thêm đồ mới.</div>';return;}
+  $("shopList").innerHTML=list.map(function(it){var price=shopPrice(it);
+    return itemRow(it,'<button type="button" class="primary" data-buy="'+it.id+'" '+(S.gold<price?"disabled":"")+">Mua "+fmt(price)+" vàng</button>");}).join("");
+  $("shopList").querySelectorAll("[data-buy]").forEach(function(b){
+    b.addEventListener("click",function(){buyItem(b.getAttribute("data-buy"));});});}
+function buyItem(id){var it=ITEM_BY_ID[id];if(!it)return;var price=shopPrice(it);
+  if(S.gold<price){toast("Chưa đủ vàng — farm lính xương thêm nhé.","warn");return;}
+  S.gold-=price;S.bag.push(id);
+  toast("Đã mua: "+it.name_vi+" (mở Túi đồ để mặc)","loot");
+  renderShop();syncHud();}
+$("shopSearch").addEventListener("input",renderShop);
+$("shopFilter").addEventListener("change",renderShop);
+
+/* ================= Save code (xuất/nhập) ================= */
+$("btnExport").addEventListener("click",function(){
+  var data={v:1,level:S.level,xp:S.xp,gold:S.gold,classId:S.classId,room:S.room,bag:S.bag,
+    equipped:S.equipped,questStage:S.questStage,questKills:S.questKills,bossKills:S.bossKills};
+  $("saveCode").value=btoa(unescape(encodeURIComponent(JSON.stringify(data))));
+  toast("Đã xuất mã lưu — sao chép và giữ lại nhé.");});
+$("btnCopySave").addEventListener("click",function(){
+  if(!$("saveCode").value)$("btnExport").click();
+  $("saveCode").select();
+  if(navigator.clipboard)navigator.clipboard.writeText($("saveCode").value).then(function(){toast("Đã sao chép mã lưu.");},function(){});
+  else try{document.execCommand("copy");toast("Đã sao chép mã lưu.");}catch(e){}});
+$("btnImport").addEventListener("click",function(){
+  try{var data=JSON.parse(decodeURIComponent(escape(atob($("saveCode").value.trim()))));
+    if(!data||data.v!==1)throw 0;
+    S=freshState();["level","xp","gold","classId","room","questStage","questKills","bossKills"].forEach(function(k){
+      if(data[k]!=null)S[k]=data[k];});
+    S.bag=(data.bag||[]).filter(function(id){return ITEM_BY_ID[id];});
+    S.equipped={};Object.keys(data.equipped||{}).forEach(function(s){
+      if(ITEM_BY_ID[data.equipped[s]])S.equipped[s]=data.equipped[s];});
+    S.room=Math.max(0,Math.min(3,S.room));shopStock=[];
+    enterRoom(S.room,true);resetVitals();buildSkillBar();syncHud();closePanels();
+    toast("Đã nhập tiến độ: cấp "+S.level+", "+fmt(S.gold)+" vàng.","loot");
+  }catch(e){toast("Mã lưu không hợp lệ.","warn");}});
+$("btnReset").addEventListener("click",function(){
+  S=freshState();shopStock=[];enterRoom(0,true);resetVitals();buildSkillBar();syncHud();closePanels();
+  toast("Bắt đầu lại ở Thành Bình Minh.");});
+/* ================= Combat ================= */
+function groundY(){return canvas.height/Math.max(1,viewScale())-92;}
+function burst(x,y,color,n,spd){for(var i=0;i<n;i++){var a=Math.random()*Math.PI*2,v=(.3+Math.random())*spd;
+  particles.push({x:x,y:y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-40,life:.5+Math.random()*.5,t:0,color:color,r:2+Math.random()*3});}}
+function floater(x,y,text,color,big){floaters.push({x:x+(Math.random()*24-12),y:y,text:text,color:color||"#fff",t:0,big:!!big});}
+function nearestEnemy(maxDist){var best=null,bd=1e9;
+  enemies.forEach(function(e){if(e.dead)return;var d=Math.abs(e.x-P.x);
+    if(d<bd&&(!maxDist||d<=maxDist)){bd=d;best=e;}});return best;}
+function damageEnemy(e,amount,opts){opts=opts||{};if(!e||e.dead)return;
+  var d=derived(),crit=opts.crit||P.critNext||Math.random()*100<d.crit;
+  if(P.critNext&&!opts.noConsume)P.critNext=false;
+  var dmg=amount*(0.88+Math.random()*0.28)*(crit?1.8:1);
+  e.hp-=dmg;e.hurtT=.18;e.aggro=true;
+  floater(e.x,groundY()-e.h-14,(crit?"Chí mạng ":"")+fmt(dmg),crit?"#ffd34d":"#ffffff",crit);
+  burst(e.x,groundY()-e.h*.6,opts.color||cls().fx,crit?16:8,150);
+  if(opts.stun)e.stunT=Math.max(e.stunT||0,opts.stun);
+  if(opts.burn){e.burnT=3;e.burnDps=amount*.22;}
+  if(e.isBoss&&!e.phase2&&e.hp>0&&e.hp<e.maxHp*.3){e.phase2=true;e.speed*=1.45;e.atk*=1.35;
+    shake=Math.max(shake,10);burst(e.x,groundY()-110,"#b388ff",60,260);
+    toast("Hiệp Sĩ Xương nổi giận — PHASE 2 lửa tím! Nhanh và mạnh hơn hẳn.","warn");syncHud();}
+  if(e.hp<=0)killEnemy(e);
+  syncHud();}
+function gainXp(n){S.xp+=n;var leveled=false;
+  while(S.xp>=xpNeed()){S.xp-=xpNeed();S.level++;leveled=true;}
+  if(leveled){resetVitals();shopStock=[];burst(P.x,groundY()-80,"#ffe9a8",50,240);
+    floater(P.x,groundY()-170,"LÊN CẤP "+S.level+"!","#ffe9a8",true);
+    toast("Lên cấp "+S.level+"! Máu/mana đầy, tiệm Lão Hạc có hàng mới.","loot");}
+  syncHud();}
+function dropItem(minRarity){var order=["common","uncommon","rare","epic","legendary","mythic"];
+  var minIdx=order.indexOf(minRarity||"common");
+  var pool=ITEMS.filter(function(i){return i.level_req<=S.level+4&&order.indexOf(i.rarity)>=minIdx&&S.bag.indexOf(i.id)<0;});
+  if(!pool.length)pool=ITEMS.filter(function(i){return S.bag.indexOf(i.id)<0;});
+  if(!pool.length)return null;
+  /* trọng số: hiếm hơn thì ít rơi hơn */
+  var bag=[];pool.forEach(function(i){var w=[10,7,4,2,1,1][order.indexOf(i.rarity)]||3;
+    for(var k=0;k<w;k++)bag.push(i);});
+  var it=bag[Math.floor(Math.random()*bag.length)];
+  S.bag.push(it.id);return it;}
+function killEnemy(e){e.dead=true;e.deadT=0;
+  burst(e.x,groundY()-e.h*.55,e.isBoss?"#b388ff":"#e8e0cc",e.isBoss?90:34,e.isBoss?320:210);
+  if(P.target===e)P.target=null;
+  if(e.isBoss){S.bossKills++;boss=null;
+    var gold=260+Math.floor(Math.random()*160);S.gold+=gold;gainXp(150);
+    var d1=dropItem("rare"),d2=dropItem("epic");
+    toast("Hạ Hiệp Sĩ Xương! +"+fmt(gold)+" vàng"+(d1?", rơi: "+d1.name_vi:"")+(d2?" · "+d2.name_vi:""),"loot");
+    if(S.questStage===1){S.questStage=2;toast("Hoàn thành nhiệm vụ chính của slice! Farm tiếp để săn đồ hiếm.","loot");}
+    shake=Math.max(shake,12);
+  }else{
+    var g=e.gold[0]+Math.floor(Math.random()*(e.gold[1]-e.gold[0]));S.gold+=g;gainXp(e.xp);
+    floater(e.x,groundY()-e.h-34,"+"+g+" vàng","#ffd34d");
+    if(S.questStage===0){S.questKills++;
+      if(S.questKills>=8){S.questStage=1;toast("Đủ 8 lính xương! Giờ vào Đấu Trường hạ Hiệp Sĩ Xương.","loot");}
+      else toast("Lính xương "+S.questKills+"/8 · +"+g+" vàng");}
+    if(Math.random()<.42){var it=dropItem(Math.random()<.18?"rare":"common");
+      if(it)toast("Nhặt được: "+it.name_vi+" ("+it.rarity_vi+") — mở Túi đồ để mặc","loot");}
+  }
+  syncHud();}
+function hurtPlayer(amount){if(P.deadT>0||P.stealthT>0)return;
+  var d=derived();var dmg=Math.max(1,amount-d.def*.7)*(0.88+Math.random()*.24);
+  if(P.shield>0){var absorbed=Math.min(P.shield,dmg);P.shield-=absorbed;dmg-=absorbed;
+    floater(P.x,groundY()-150,"Khiên chặn "+fmt(absorbed),"#a9d6ff");}
+  if(dmg>0){P.hp-=dmg;P.hurtT=.22;floater(P.x,groundY()-150,"-"+fmt(dmg),"#ff8a75");}
+  burst(P.x,groundY()-80,"#c93b2e",8,140);
+  if(P.hp<=0){P.hp=0;P.deadT=2.2;shake=Math.max(shake,8);
+    toast("Gục ngã… hồi sinh đầu phòng, không mất đồ.","warn");}
+  syncHud();}
+
+function basicAttack(){if(P.deadT>0||P.atkT>0)return;
+  var c=cls(),d=derived();P.atkT=c.atkRate;P.atkAnim=.28;
+  var target=(P.target&&!P.target.dead)?P.target:nearestEnemy(c.range+46);
+  if(target)P.face=target.x>=P.x?1:-1;
+  if(c.range>120){ /* tầm xa: phóng đạn */
+    projectiles.push({x:P.x+P.face*26,y:groundY()-96,vx:P.face*560,vy:0,r:9,color:c.fx,
+      dmg:d.atk,kind:c.id==="mage"?"fire":"light",life:1.1,pierce:false});
+  }else{
+    enemies.slice().forEach(function(e){if(e.dead)return;
+      if(Math.abs(e.x-P.x)<=c.range+30&&(e.x-P.x)*P.face>=-24)
+        damageEnemy(e,d.atk,{color:c.fx});});
+    burst(P.x+P.face*52,groundY()-88,c.fx,6,120);
+  }
+  if(P.stealthT>0)P.stealthT=0;}
+function useSkill(i){if(P.deadT>0)return;var c=cls(),sk=c.skills[i],d=derived();
+  if(P.cds[i]>0)return;
+  if(P.mp<sk.mana){toast("Chưa đủ mana cho "+sk.name,"warn");return;}
+  var target=(P.target&&!P.target.dead)?P.target:nearestEnemy(560);
+  P.mp-=sk.mana;P.cds[i]=sk.cd;P.castT=.35;P.atkAnim=.35;
+  if(target)P.face=target.x>=P.x?1:-1;
+  var gy=groundY(),atk=d.atk;
+  if(c.id==="knight"){
+    if(i===0)projectiles.push({x:P.x+P.face*30,y:gy-92,vx:P.face*640,vy:0,r:16,color:"#F2B25C",dmg:atk*1.7,kind:"wave",life:1,pierce:true});
+    if(i===1){enemies.slice().forEach(function(e){if(!e.dead&&Math.abs(e.x-P.x)<150)damageEnemy(e,atk*1.9);});
+      zonesFx.push({x:P.x,y:gy-80,r:150,t:0,dur:.45,color:"#F2B25C",kind:"ring"});shake=Math.max(shake,4);}
+    if(i===2){var tx=target?target.x:P.x+P.face*150;P.x=Math.max(40,Math.min(ROOMS[S.room].w-40,tx));
+      enemies.slice().forEach(function(e){if(!e.dead&&Math.abs(e.x-P.x)<165)damageEnemy(e,atk*2.2,{stun:1.4});});
+      zonesFx.push({x:P.x,y:gy,r:170,t:0,dur:.5,color:"#e8b34b",kind:"crack"});shake=Math.max(shake,8);}
+    if(i===3){for(var k=0;k<14;k++)projectiles.push({x:P.x-260+Math.random()*520,y:gy-430-Math.random()*120,
+        vx:(Math.random()*60-30),vy:620,r:11,color:"#ffe9a8",dmg:atk*.85,kind:"swordrain",life:1.4,pierce:false,aoe:64});
+      shake=Math.max(shake,6);}
+  }
+  if(c.id==="mage"){
+    if(i===0)projectiles.push({x:P.x+P.face*26,y:gy-100,vx:P.face*700,vy:0,r:11,color:"#ff7a2f",dmg:atk*1.8,kind:"fire",life:1.1,burn:true});
+    if(i===1){var cx=target?target.x:P.x+P.face*220;
+      zonesFx.push({x:cx,y:gy,r:135,t:0,dur:3.2,color:"#ff7a2f",kind:"firezone",dps:atk*1.15});}
+    if(i===2){var mx=target?target.x:P.x+P.face*240;
+      for(var m=0;m<5;m++)projectiles.push({x:mx-190+m*95+Math.random()*40,y:gy-460-Math.random()*90,
+        vx:120,vy:560,r:17,color:"#ff9a3d",dmg:atk*1.35,kind:"meteor",life:1.6,aoe:96});}
+    if(i===3)projectiles.push({x:P.x+P.face*34,y:gy-105,vx:P.face*520,vy:0,r:30,color:"#ffb84d",dmg:atk*4.2,kind:"phoenix",life:1.5,pierce:true,burn:true,aoe:120});
+  }
+  if(c.id==="cleric"){
+    if(i===0){projectiles.push({x:P.x+P.face*26,y:gy-100,vx:P.face*660,vy:0,r:10,color:"#ffe9a8",dmg:atk*1.6,kind:"light",life:1.1});
+      P.hp=Math.min(d.maxHp,P.hp+10+S.level*2);floater(P.x,gy-160,"+hồi máu","#a8e063");}
+    if(i===1){var heal=d.maxHp*.38;P.hp=Math.min(d.maxHp,P.hp+heal);
+      floater(P.x,gy-165,"+"+fmt(heal)+" HP","#a8e063",true);burst(P.x,gy-80,"#ffe9a8",36,170);}
+    if(i===2){P.shield=d.maxHp*.45;P.shieldT=6;floater(P.x,gy-165,"Khiên Thánh!","#a9d6ff",true);}
+    if(i===3){var lx=target?target.x:P.x+P.face*200;
+      zonesFx.push({x:lx,y:gy,r:190,t:0,dur:.7,color:"#ffe9a8",kind:"pillar"});
+      enemies.slice().forEach(function(e){if(!e.dead&&Math.abs(e.x-lx)<200)damageEnemy(e,atk*3.4,{color:"#ffe9a8"});});
+      P.hp=Math.min(d.maxHp,P.hp+d.maxHp*.25);shake=Math.max(shake,6);}
+  }
+  if(c.id==="assassin"){
+    if(i===0){var dx=target?target.x-P.face*46:P.x+P.face*230;
+      burst(P.x,gy-80,"#b388ff",18,170);P.x=Math.max(40,Math.min(ROOMS[S.room].w-40,dx));
+      if(target)damageEnemy(target,atk*2.3,{crit:Math.random()<.6,color:"#b388ff"});
+      burst(P.x,gy-80,"#b388ff",18,170);}
+    if(i===1){[0,180,360].forEach(function(ms){setTimeout(function(){
+        if(P.deadT>0)return;enemies.slice().forEach(function(e){
+          if(!e.dead&&Math.abs(e.x-P.x)<135)damageEnemy(e,atk*1.05,{color:"#b388ff"});});
+        zonesFx.push({x:P.x,y:gy-78,r:135,t:0,dur:.3,color:"#b388ff",kind:"ring"});},ms);});}
+    if(i===2){P.stealthT=4;P.critNext=true;floater(P.x,gy-165,"Ẩn thân — đòn kế chí mạng!","#cbb7ff",true);
+      burst(P.x,gy-80,"#4A3550",24,150);}
+    if(i===3){if(target){P.face=target.x>=P.x?1:-1;
+        burst(P.x,gy-80,"#241722",26,190);
+        P.x=Math.max(40,Math.min(ROOMS[S.room].w-40,target.x+P.face*52));P.face*=-1;
+        damageEnemy(target,atk*4.6,{crit:true,color:"#ff6b9d"});shake=Math.max(shake,7);}
+      else toast("Ám Sát cần mục tiêu — chạm vào quái trước.","warn");}
+  }
+  syncHud();refreshSkillBar();}
+
+/* ================= Rooms & enemies ================= */
+function spawnSkeleton(x,scale){var hard=S.room===2;
+  return{x:x,y:0,h:118*(scale||1),maxHp:hard?150:92,hp:hard?150:92,
+    atk:hard?17:12,speed:(hard?62:52)+Math.random()*22,face:-1,walk:Math.random()*6,
+    atkT:0,hurtT:0,stunT:0,burnT:0,burnDps:0,aggro:false,dead:false,deadT:0,
+    xp:hard?30:20,gold:hard?[26,52]:[16,38],isBoss:false,respawn:0,homeX:x};}
+function spawnBoss(){return{x:1250,y:0,h:228,maxHp:1650,hp:1650,atk:30,speed:58,face:-1,
+  walk:0,atkT:0,hurtT:0,stunT:0,burnT:0,burnDps:0,aggro:false,dead:false,deadT:0,
+  xp:150,gold:[260,420],isBoss:true,phase2:false,abilityT:3.2,summonT:9,chargeT:0,homeX:1250};}
+function enterRoom(idx,keepPos){S.room=idx;enemies=[];projectiles=[];telegraphs=[];zonesFx=[];
+  boss=null;P.target=null;P.moveTo=null;
+  if(!keepPos)P.x=idx===0?300:140;
+  P.x=Math.max(50,Math.min(ROOMS[idx].w-50,P.x));
+  if(idx===1)[520,900,1280,1620].forEach(function(x){enemies.push(spawnSkeleton(x));});
+  if(idx===2)[480,860,1240,1600].forEach(function(x){enemies.push(spawnSkeleton(x,1.08));});
+  if(idx===3){boss=spawnBoss();enemies.push(boss);
+    if(!bossAnnounced){bossAnnounced=true;
+      toast("Hiệp Sĩ Xương canh Đấu Trường. Né vùng đỏ, cẩn thận phase 2 lửa tím!","warn");}}
+  camX=Math.max(0,Math.min(ROOMS[idx].w-viewW(),P.x-viewW()/2));
+  syncHud();}
+function viewW(){return canvas.width/Math.max(1,viewScale());}
+/* ================= Update ================= */
+var keys={},touchMove=0;
+function update(dt){time+=dt;var d=derived(),room=ROOMS[S.room];
+  P.atkT-=dt;P.atkAnim-=dt;P.hurtT-=dt;P.castT-=dt;
+  P.cds=P.cds.map(function(c){return Math.max(0,c-dt);});
+  if(P.shieldT>0){P.shieldT-=dt;if(P.shieldT<=0)P.shield=0;}
+  if(P.stealthT>0)P.stealthT-=dt;
+  P.mp=Math.min(d.maxMp,P.mp+dt*4.2);
+  if(P.hp<d.maxHp&&S.room===0)P.hp=Math.min(d.maxHp,P.hp+dt*3); /* nghỉ ở thành hồi máu */
+
+  if(P.deadT>0){P.deadT-=dt;
+    if(P.deadT<=0){P.hp=d.maxHp;P.mp=d.maxMp;P.x=140;P.target=null;
+      if(S.room===3)enterRoom(3,true),P.x=140;
+      toast("Đã hồi sinh đầu phòng.");syncHud();}}
+  else{
+    var move=0;
+    if(keys.left)move-=1;if(keys.right)move+=1;move+=touchMove;
+    if(move!==0){P.moveTo=null;P.target=null;}
+    else if(P.target&&!P.target.dead){
+      var dist=P.target.x-P.x,need=cls().range*.82;
+      if(Math.abs(dist)>need)move=dist>0?1:-1;
+      else{P.face=dist>=0?1:-1;basicAttack();}
+    }else if(P.moveTo!=null){
+      var dd=P.moveTo-P.x;
+      if(Math.abs(dd)<10)P.moveTo=null;else move=dd>0?1:-1;
+    }
+    if(move!==0){P.face=move>0?1:-1;P.x+=move*d.speed*dt;P.walk+=dt*9;}
+    /* cổng hai đầu phòng */
+    if(P.x<36&&S.room>0){enterRoom(S.room-1);P.x=ROOMS[S.room].w-120;
+      toast(ROOMS[S.room].name);return;}
+    if(P.x>room.w-36&&S.room<3){enterRoom(S.room+1);P.x=120;
+      toast(ROOMS[S.room].name+(S.room===1?" — chạm quái để đánh":""));return;}
+    P.x=Math.max(30,Math.min(room.w-30,P.x));
+  }
+  var targetCam=Math.max(0,Math.min(Math.max(0,room.w-viewW()),P.x-viewW()/2));
+  camX+=(targetCam-camX)*Math.min(1,dt*6);
+  shake=Math.max(0,shake-dt*26);
+
+  /* enemies */
+  enemies.forEach(function(e){
+    if(e.dead){e.deadT+=dt;
+      if(!e.isBoss&&e.deadT>4.5&&(S.room===1||S.room===2)){
+        var fresh=spawnSkeleton(e.homeX,S.room===2?1.08:1);
+        Object.keys(fresh).forEach(function(k){e[k]=fresh[k];});
+        burst(e.x,groundY()-60,"#8a7a5c",16,130);}
+      return;}
+    e.hurtT-=dt;e.atkT-=dt;
+    if(e.burnT>0){e.burnT-=dt;e.hp-=e.burnDps*dt;
+      if(Math.random()<dt*8)burst(e.x,groundY()-e.h*.7,"#ff7a2f",3,80);
+      if(e.hp<=0){killEnemy(e);return;}}
+    if(e.stunT>0){e.stunT-=dt;return;}
+    var dist=P.x-e.x,ad=Math.abs(dist);
+    if(ad<430)e.aggro=true;
+    if(e.isBoss)updateBoss(e,dt,dist,ad);
+    else if(e.aggro&&P.deadT<=0){
+      e.face=dist>=0?1:-1;
+      if(ad>62){e.x+=e.face*e.speed*dt;e.walk+=dt*7;}
+      else if(e.atkT<=0){e.atkT=1.25;e.atkAnim=.3;
+        setTimeout(function(){if(!e.dead&&Math.abs(P.x-e.x)<92)hurtPlayer(e.atk);},190);}
+    }else{e.walk+=dt*1.6;e.x=e.homeX+Math.sin(time*.5+e.homeX)*26;e.face=Math.cos(time*.5+e.homeX)>=0?1:-1;}
+    e.x=Math.max(50,Math.min(room.w-50,e.x));
+  });
+  enemies=enemies.filter(function(e){return!(e.isBoss&&e.dead&&e.deadT>2);});
+
+  /* telegraphs (vùng cảnh báo boss) */
+  telegraphs.forEach(function(t){t.t+=dt;
+    if(!t.fired&&t.t>=t.delay){t.fired=true;
+      burst(t.x,groundY()-10,t.color||"#c93b2e",42,300);shake=Math.max(shake,9);
+      if(P.deadT<=0&&Math.abs(P.x-t.x)<t.w/2)hurtPlayer(t.dmg);
+      else if(P.deadT<=0)floater(P.x,groundY()-165,"Né được!","#a8e063",true);}});
+  telegraphs=telegraphs.filter(function(t){return t.t<t.delay+.35;});
+
+  /* projectiles */
+  projectiles.forEach(function(pr){pr.t=(pr.t||0)+dt;pr.x+=pr.vx*dt;pr.y+=pr.vy*dt;
+    if(pr.kind==="phoenix"&&Math.random()<.8)burst(pr.x,pr.y,"#ff9a3d",2,60);
+    enemies.slice().forEach(function(e){if(e.dead||pr.dead)return;
+      var ey=groundY()-e.h*.55;
+      if(Math.abs(pr.x-e.x)<pr.r+30&&Math.abs(pr.y-ey)<e.h*.62){
+        if(pr.aoe){enemies.slice().forEach(function(e2){
+            if(!e2.dead&&Math.abs(e2.x-pr.x)<pr.aoe)damageEnemy(e2,pr.dmg,{color:pr.color,burn:pr.burn});});
+          burst(pr.x,groundY()-30,pr.color,30,240);shake=Math.max(shake,4);}
+        else damageEnemy(e,pr.dmg,{color:pr.color,burn:pr.burn});
+        if(!pr.pierce)pr.dead=true;}});
+    if(pr.y>groundY()-6){if(pr.aoe&&!pr.dead){enemies.slice().forEach(function(e){
+        if(!e.dead&&Math.abs(e.x-pr.x)<pr.aoe)damageEnemy(e,pr.dmg,{color:pr.color,burn:pr.burn});});
+      burst(pr.x,groundY()-16,pr.color,26,220);}
+      pr.dead=true;}
+    if(pr.t>pr.life)pr.dead=true;});
+  projectiles=projectiles.filter(function(p){return !p.dead;});
+
+  /* zones */
+  zonesFx.forEach(function(z){z.t+=dt;
+    if(z.kind==="firezone"){enemies.slice().forEach(function(e){
+      if(!e.dead&&Math.abs(e.x-z.x)<z.r){e.hp-=z.dps*dt;e.aggro=true;
+        if(Math.random()<dt*6)floater(e.x,groundY()-e.h-10,fmt(z.dps*.5),"#ffb84d");
+        if(e.hp<=0)killEnemy(e);}});
+      if(Math.random()<.7)burst(z.x+(Math.random()*2-1)*z.r,groundY()-8,"#ff7a2f",2,70);}});
+  zonesFx=zonesFx.filter(function(z){return z.t<z.dur;});
+
+  particles.forEach(function(p){p.t+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=320*dt;});
+  particles=particles.filter(function(p){return p.t<p.life;});
+  floaters.forEach(function(f){f.t+=dt;f.y-=44*dt;});
+  floaters=floaters.filter(function(f){return f.t<1.15;});
+  refreshSkillCooldowns();syncHudLight();
+}
+function updateBoss(e,dt,dist,ad){e.face=dist>=0?1:-1;
+  if(e.chargeT>0){e.chargeT-=dt;e.x+=e.chargeDir*(e.phase2?560:450)*dt;e.walk+=dt*12;
+    if(Math.random()<.8)burst(e.x,groundY()-8,"#8a7a5c",3,90);
+    if(!e.chargeHit&&Math.abs(P.x-e.x)<78){e.chargeHit=true;hurtPlayer(e.atk*1.25);shake=Math.max(shake,8);}
+    return;}
+  if(!e.aggro||P.deadT>0)return;
+  e.abilityT-=dt;e.summonT-=dt;
+  if(e.summonT<=0){e.summonT=e.phase2?11:15;
+    var adds=enemies.filter(function(x){return !x.isBoss&&!x.dead;}).length;
+    if(adds<2){[-190,190].forEach(function(off){
+        var s=spawnSkeleton(Math.max(80,Math.min(ROOMS[3].w-80,e.x+off)),1);s.aggro=true;enemies.push(s);
+        burst(s.x,groundY()-60,e.phase2?"#b388ff":"#7FB2D9",22,160);});
+      floater(e.x,groundY()-e.h-26,"Triệu hồi lính xương!","#cbb7ff",true);}}
+  if(e.abilityT<=0){e.abilityT=e.phase2?3.4:4.6;
+    if(ad>330){ /* lao bổ: cảnh báo vệt đỏ rồi lao */
+      telegraphs.push({x:e.x+e.face*300,w:620,t:0,delay:.75,dmg:0,color:"#c93b2e",charge:true});
+      var bossRef=e,dir=e.face;
+      setTimeout(function(){if(!bossRef.dead&&S.room===3){bossRef.chargeT=.62;bossRef.chargeDir=dir;bossRef.chargeHit=false;}},760);
+      floater(e.x,groundY()-e.h-26,"Boss sắp lao bổ — tránh vệt đỏ!","#ff8a75",true);
+    }else{ /* bổ rìu: vùng đỏ quanh điểm rơi */
+      telegraphs.push({x:P.x,w:e.phase2?300:250,t:0,delay:.85,dmg:e.atk*1.55,color:e.phase2?"#9d6bff":"#c93b2e"});
+      e.atkAnim=.5;floater(e.x,groundY()-e.h-26,"Bổ rìu — chạy khỏi vùng đỏ!","#ff8a75",true);}}
+  if(ad>105){e.x+=e.face*e.speed*dt;e.walk+=dt*6;}
+  else if(e.atkT<=0){e.atkT=e.phase2?1.15:1.5;e.atkAnim=.35;
+    setTimeout(function(){if(!e.dead&&Math.abs(P.x-e.x)<140)hurtPlayer(e.atk);},240);}}
+var hudTick=0;
+function syncHudLight(){hudTick++;if(hudTick%6===0)syncHud();}
+/* ================= Drawing (canvas painted bằng code, phong cách B) ================= */
+var canvas=$("game"),ctx=canvas.getContext("2d");
+function viewScale(){var r=canvas.getBoundingClientRect();
+  return Math.min(1.15,Math.max(.42,Math.max(r.height/1080,r.width/1150)));}
+function resize(){var r=canvas.parentElement.getBoundingClientRect(),dpr=Math.min(2,window.devicePixelRatio||1);
+  canvas.width=Math.round(r.width*dpr);canvas.height=Math.round(r.height*dpr);
+  canvas.style.width=r.width+"px";canvas.style.height=r.height+"px";}
+window.addEventListener("resize",resize);
+function shade(hex,amt){var n=parseInt(hex.slice(1),16);
+  var r=Math.max(0,Math.min(255,(n>>16)+amt)),g=Math.max(0,Math.min(255,((n>>8)&255)+amt)),b=Math.max(0,Math.min(255,(n&255)+amt));
+  return "rgb("+r+","+g+","+b+")";}
+function ell(x,y,rx,ry,color){ctx.fillStyle=color;ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);ctx.fill();}
+function rr(x,y,w,h,r,color){ctx.fillStyle=color;ctx.beginPath();
+  ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);
+  ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();ctx.fill();}
+function poly(pts,color){ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(pts[0][0],pts[0][1]);
+  for(var i=1;i<pts.length;i++)ctx.lineTo(pts[i][0],pts[i][1]);ctx.closePath();ctx.fill();}
+function label(x,y,text,color,size){ctx.font="700 "+(size||15)+"px 'Be Vietnam Pro',sans-serif";
+  ctx.textAlign="center";ctx.lineWidth=4;ctx.strokeStyle="rgba(30,16,30,.85)";
+  ctx.strokeText(text,x,y);ctx.fillStyle=color||"#F3E9D2";ctx.fillText(text,x,y);}
+
+function drawBackground(){var W=viewW(),H=canvas.height/Math.max(1,viewScale())/(window.devicePixelRatio>1?Math.min(2,window.devicePixelRatio):1);
+  /* H theo toạ độ thiết kế: tính lại từ rect */
+  var rect=canvas.getBoundingClientRect(),sc=viewScale();W=rect.width/sc;H=rect.height/sc;
+  var kind=ROOMS[S.room].kind,gy=groundY();
+  var sky=ctx.createLinearGradient(0,0,0,H);
+  if(kind==="town"){sky.addColorStop(0,"#7FB2D9");sky.addColorStop(.55,"#f6c177");sky.addColorStop(1,"#f2a65c");}
+  if(kind==="field"){sky.addColorStop(0,"#8fc0e0");sky.addColorStop(.6,"#f7cd8a");sky.addColorStop(1,"#eda95e");}
+  if(kind==="forest"){sky.addColorStop(0,"#5d6fa8");sky.addColorStop(.55,"#d98a5a");sky.addColorStop(1,"#8a4a3a");}
+  if(kind==="arena"){sky.addColorStop(0,"#4A3550");sky.addColorStop(.6,"#9E5a3a");sky.addColorStop(1,"#5d3040");}
+  ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
+  /* mặt trời chiều + mây */
+  var sunX=W*.78-camX*.04,sunY=H*.2;
+  var glow=ctx.createRadialGradient(sunX,sunY,10,sunX,sunY,190);
+  glow.addColorStop(0,"rgba(255,220,150,.95)");glow.addColorStop(.25,"rgba(242,178,92,.55)");glow.addColorStop(1,"rgba(242,178,92,0)");
+  ctx.fillStyle=glow;ctx.fillRect(sunX-200,sunY-200,400,400);
+  ell(sunX,sunY,44,44,"#ffe3ae");
+  ctx.fillStyle="rgba(255,240,220,.75)";
+  for(var i=0;i<6;i++){var cx=((i*340+120-camX*.12)%(W+360)+(W+360))%(W+360)-180,cy=52+i*30;
+    ell(cx,cy,74,17,"rgba(255,240,220,.65)");ell(cx+42,cy+7,52,13,"rgba(255,240,220,.5)");}
+  /* núi xa parallax */
+  ctx.save();ctx.translate(-camX*.22,0);
+  poly([[-100,gy-40],[180,gy-300],[420,gy-120],[640,gy-340],[900,gy-140],[1150,gy-310],[1420,gy-120],[1680,gy-330],[1950,gy-90],[2200,gy-40]],kind==="arena"?"#5d4258":"#8a7a9e");
+  ctx.restore();
+  ctx.save();ctx.translate(-camX*.45,0);
+  if(kind==="town")drawTownFar(gy);else if(kind==="forest")drawForestFar(gy);
+  else if(kind==="arena")drawArenaFar(gy);else drawFieldFar(gy);
+  ctx.restore();
+  /* mặt đất */
+  var gcol={town:"#b99b78",field:"#7d8a45",forest:"#5c5a38",arena:"#7a6258"}[kind];
+  var grd=ctx.createLinearGradient(0,gy,0,H);
+  grd.addColorStop(0,shade(gcol==="#b99b78"?"#B99B78":gcol==="#7d8a45"?"#7D8A45":gcol==="#5c5a38"?"#5C5A38":"#7A6258",26));
+  grd.addColorStop(1,"#4A3550");ctx.fillStyle=grd;ctx.fillRect(0,gy,W,H-gy);
+  ctx.save();ctx.translate(-camX,0);
+  ctx.strokeStyle="rgba(74,53,80,.35)";ctx.lineWidth=2;
+  for(var x=0;x<ROOMS[S.room].w;x+=92){ctx.beginPath();ctx.moveTo(x,gy+14+((x*7)%23));
+    ctx.lineTo(x+58,gy+12+((x*11)%19));ctx.stroke();}
+  if(kind==="field"||kind==="forest"){ /* cỏ + xương trắng */
+    for(var gx=30;gx<ROOMS[S.room].w;gx+=54){var sway=Math.sin(time*1.6+gx)*3;
+      ctx.strokeStyle=kind==="field"?"#5F7D3A":"#46502e";ctx.lineWidth=3;
+      ctx.beginPath();ctx.moveTo(gx,gy+8);ctx.quadraticCurveTo(gx+sway,gy-14,gx+sway*2,gy-24-(gx%17));ctx.stroke();}
+    for(var bx=240;bx<ROOMS[S.room].w;bx+=430){ell(bx,gy+16,17,12,"#efe6d0");
+      ell(bx-6,gy+13,4,5,"#4A3550");ell(bx+6,gy+13,4,5,"#4A3550");
+      ctx.strokeStyle="#e2d6ba";ctx.lineWidth=5;ctx.beginPath();
+      ctx.moveTo(bx+24,gy+22);ctx.lineTo(bx+64,gy+14);ctx.stroke();}}
+  if(kind==="town")drawTownNear(gy);
+  if(kind==="forest")drawForestNear(gy);
+  if(kind==="arena")drawArenaNear(gy);
+  drawPortals(gy);
+  ctx.restore();
+}
+function drawTownFar(gy){ /* tường thành + tháp + banner crimson */
+  rr(-60,gy-210,2300,180,8,"#c9a87e");rr(-60,gy-232,2300,30,6,"#a9855e");
+  for(var x=0;x<2200;x+=120)rr(x,gy-258,54,34,4,"#b99b78");
+  [180,980,1780].forEach(function(x){rr(x,gy-360,130,330,10,"#d3b48c");
+    poly([[x-14,gy-356],[x+65,gy-440],[x+144,gy-356]],"#9E2B25");
+    rr(x+42,gy-300,46,66,20,"#4A3550");ell(x+65,gy-452,7,7,"#F2B25C");});
+  for(var bx=330;bx<2100;bx+=400){poly([[bx,gy-226],[bx+64,gy-226],[bx+64,gy-118],[bx+32,gy-142],[bx,gy-118]],"#9E2B25");
+    ell(bx+32,gy-182,15,15,"#F2B25C");}
+  /* cổng thành lớn */
+  rr(700,gy-300,300,272,12,"#c9a87e");poly([[680,gy-296],[850,gy-392],[1020,gy-296]],"#7c2d1c");
+  rr(782,gy-196,136,168,58,"#3a2740");rr(782,gy-196,136,168,58,"rgba(242,178,92,.14)");}
+function drawTownNear(gy){ /* gian hàng chợ */
+  [420,1180].forEach(function(x,i){rr(x,gy-96,190,96,6,"#8a5a2b");
+    poly([[x-16,gy-92],[x+95,gy-152],[x+206,gy-92]],i?"#5F7D3A":"#9E2B25");
+    for(var s=0;s<5;s++)rr(x+14+s*36,gy-66,26,34,4,["#F2B25C","#7FB2D9","#c93b2e","#a8e063","#e8b34b"][s]);});
+  label(430,gy-168,"Chợ Bình Minh","#ffe9b8",16);}
+function drawFieldFar(gy){for(var x=60;x<2200;x+=330){ /* cây xa + cối xay */
+    rr(x+34,gy-120,16,96,6,"#6d4a2b");ell(x+42,gy-158,66,52,"#6d7f3a");ell(x+4,gy-128,42,34,"#7d8a45");}
+  rr(1560,gy-250,90,222,8,"#d3b48c");poly([[1544,gy-246],[1605,gy-316],[1666,gy-246]],"#9E2B25");
+  ctx.strokeStyle="#f3e9d2";ctx.lineWidth=9;
+  for(var a=0;a<4;a++){var ang=time*.25+a*Math.PI/2;
+    ctx.beginPath();ctx.moveTo(1605,gy-252);
+    ctx.lineTo(1605+Math.cos(ang)*96,gy-252+Math.sin(ang)*96);ctx.stroke();}}
+function drawForestFar(gy){for(var x=-40;x<2250;x+=150){var h=250+(x*13)%130;
+    poly([[x,gy-24],[x+58,gy-h],[x+116,gy-24]],"#3f4a33");
+    poly([[x+16,gy-110],[x+58,gy-h-46],[x+100,gy-110]],"#46543a");}}
+function drawForestNear(gy){[260,760,1330,1760].forEach(function(x){
+    rr(x,gy-190,30,196,10,"#4d3826");ell(x+15,gy-238,96,72,"#55663c");ell(x-42,gy-196,58,44,"#61734a");
+    ell(x+70,gy-200,54,42,"#4a5a36");
+    for(var i=0;i<7;i++)ell(x-60+i*24,gy-176+((i*29)%50),4,4,"rgba(255,220,130,.9)");});
+  /* đom đóm */
+  for(var f=0;f<16;f++){var fx=(f*173+Math.sin(time+f)*36)%ROOMS[2].w,fy=gy-60-((f*47)%150)+Math.cos(time*1.3+f)*12;
+    ell(fx,fy,3,3,"rgba(255,233,168,.9)");}}
+function drawArenaFar(gy){rr(-60,gy-300,2300,272,8,"#6d5548");
+  for(var x=40;x<2200;x+=210){rr(x,gy-368,58,340,8,"#7a6258");rr(x-8,gy-388,74,28,6,"#8a7264");
+    ell(x+29,gy-410,17,24,"#ff9a3d");ell(x+29,gy-404,9,14,"#ffe3ae");}
+  poly([[760,gy-300],[850,gy-430],[940,gy-300]],"#4A3550");
+  ell(850,gy-352,26,30,"#efe6d0");ell(840,gy-356,6,8,"#241722");ell(860,gy-356,6,8,"#241722");}
+function drawArenaNear(gy){[180,1480].forEach(function(x){
+    rr(x,gy-150,26,156,8,"#5d4630");ell(x+13,gy-172,22,32,"#ff9a3d");ell(x+13,gy-164,11,18,"#ffe3ae");});
+  ctx.strokeStyle="rgba(243,233,210,.5)";ctx.lineWidth=3;
+  ctx.beginPath();ctx.ellipse(850,gy+34,330,42,0,0,Math.PI*2);ctx.stroke();}
+function drawPortals(gy){var room=ROOMS[S.room];
+  [[64,S.room>0?"◀ "+ROOMS[S.room-1].name:""],[room.w-64,S.room<3?ROOMS[S.room+1].name+" ▶":""]].forEach(function(p){
+    if(!p[1])return;var x=p[0],pulse=.65+Math.sin(time*3)*.2;
+    var grd=ctx.createRadialGradient(x,gy-92,8,x,gy-92,96);
+    grd.addColorStop(0,"rgba(255,233,168,"+pulse+")");grd.addColorStop(1,"rgba(242,178,92,0)");
+    ctx.fillStyle=grd;ctx.fillRect(x-100,gy-200,200,210);
+    ctx.strokeStyle="#F2B25C";ctx.lineWidth=5;
+    ctx.beginPath();ctx.ellipse(x,gy-92,42,92,0,0,Math.PI*2);ctx.stroke();
+    label(Math.max(120,Math.min(room.w-120,x)),gy-206,p[1],"#ffe9b8",15);});}
+function shadow(x,gy,w){ell(x,gy+8,w,10,"rgba(36,20,38,.4)");}
+function drawPlayer(){var gy=groundY(),c=cls();
+  var armorIt=ITEM_BY_ID[S.equipped.armor],capeIt=ITEM_BY_ID[S.equipped.cape],
+      helmIt=ITEM_BY_ID[S.equipped.helm],wepIt=ITEM_BY_ID[S.equipped.weapon],
+      petIt=ITEM_BY_ID[S.equipped.pet],groundIt=ITEM_BY_ID[S.equipped.ground],
+      neckIt=ITEM_BY_ID[S.equipped.necklace];
+  var armorCol=armorIt?armorIt.palette:c.armor,capeCol=capeIt?capeIt.palette:c.cape,
+      wepCol=wepIt?wepIt.palette:c.wcolor;
+  ctx.save();ctx.translate(P.x,gy);
+  if(groundIt){ctx.strokeStyle=groundIt.palette;ctx.lineWidth=4;
+    ctx.beginPath();ctx.ellipse(0,8,58+Math.sin(time*4)*5,15,0,0,Math.PI*2);ctx.stroke();
+    ctx.globalAlpha=.35;ell(0,8,58,15,groundIt.palette);ctx.globalAlpha=1;}
+  shadow(0,0,40);
+  if(P.deadT>0){ctx.rotate(-.5);ctx.globalAlpha=.75;}
+  if(P.stealthT>0)ctx.globalAlpha=.38;
+  ctx.scale(P.face,1);
+  var moving=Math.abs(P.walk)>0&&(keys.left||keys.right||touchMove||P.moveTo!=null||(P.target&&Math.abs(P.target.x-P.x)>cls().range*.82));
+  var bob=moving?Math.abs(Math.sin(P.walk))*5:Math.sin(time*2.2)*2;
+  var legSwing=moving?Math.sin(P.walk)*17:4;
+  /* cape bay sau lưng */
+  var flap=Math.sin(time*3.4)*7+(moving?12:0);
+  poly([[-8,-118+bob],[-46-flap,-104+bob],[-40-flap,-26],[-12,-44]],capeCol);
+  poly([[-8,-118+bob],[-34-flap,-100+bob],[-30-flap,-40],[-12,-50]],shade(capeCol==="#9E2B25"?"#9E2B25":capeCol,-26));
+  /* chân */
+  ctx.lineCap="round";
+  ctx.strokeStyle=shade(armorCol.charAt(0)==="#"?armorCol:"#888888",-52);ctx.lineWidth=13;
+  ctx.beginPath();ctx.moveTo(-6,-62+bob);ctx.lineTo(-6-legSwing,-6);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(8,-62+bob);ctx.lineTo(8+legSwing,-6);ctx.stroke();
+  rr(-16-legSwing,-12,22,10,4,"#4d3826");rr(-2+legSwing,-12,22,10,4,"#4d3826");
+  /* thân giáp painted 3 lớp */
+  var torso=ctx.createLinearGradient(-24,0,26,0);
+  torso.addColorStop(0,shade(armorCol.charAt(0)==="#"?armorCol:"#999999",-38));
+  torso.addColorStop(.55,armorCol);torso.addColorStop(1,shade(armorCol.charAt(0)==="#"?armorCol:"#999999",34));
+  ctx.fillStyle=torso;ctx.beginPath();
+  ctx.moveTo(-22,-122+bob);ctx.quadraticCurveTo(0,-134+bob,24,-122+bob);
+  ctx.lineTo(18,-58+bob);ctx.quadraticCurveTo(0,-50+bob,-18,-58+bob);ctx.closePath();ctx.fill();
+  ctx.strokeStyle=c.trim;ctx.lineWidth=4;ctx.beginPath();
+  ctx.moveTo(-20,-104+bob);ctx.quadraticCurveTo(1,-94+bob,22,-104+bob);ctx.stroke();
+  ell(2,-88+bob,10,12,c.trim); /* huy hiệu ngực */
+  rr(-18,-66+bob,38,9,4,"#4d3826");rr(-4,-66+bob,12,9,2,"#e8b34b"); /* thắt lưng */
+  if(neckIt){ctx.strokeStyle="#e8b34b";ctx.lineWidth=2.5;ctx.beginPath();
+    ctx.arc(2,-118+bob,13,.3,Math.PI-.3);ctx.stroke();
+    poly([[2,-100+bob],[8,-92+bob],[2,-84+bob],[-4,-92+bob]],neckIt.palette);}
+  /* tay sau */
+  ctx.strokeStyle=shade(armorCol.charAt(0)==="#"?armorCol:"#888888",-30);ctx.lineWidth=11;
+  ctx.beginPath();ctx.moveTo(-16,-114+bob);ctx.lineTo(-26,-78+bob+(moving?-legSwing*.5:0));ctx.stroke();
+  /* đầu ~5,5 đầu */
+  ell(3,-146+bob,17,20,"#f2c49b");
+  ell(10,-142+bob,3,4,"#241722"); /* mắt */
+  ctx.strokeStyle="rgba(242,178,92,.95)";ctx.lineWidth=3; /* rim-light nắng */
+  ctx.beginPath();ctx.arc(3,-146+bob,18,-.9,.7);ctx.stroke();
+  if(helmIt){ctx.fillStyle=helmIt.palette;ctx.beginPath();
+    ctx.arc(3,-150+bob,19,Math.PI,0);ctx.lineTo(22,-146+bob);ctx.lineTo(-16,-146+bob);ctx.closePath();ctx.fill();
+    poly([[3,-176+bob],[10,-158+bob],[-4,-158+bob]],shade(helmIt.palette,-30));
+    rr(-18,-148+bob,42,6,3,shade(helmIt.palette,-42));}
+  else{ /* tóc */
+    ctx.fillStyle=c.id==="assassin"?"#2c1e3e":c.id==="mage"?"#7c2d1c":"#5d3a1e";
+    ctx.beginPath();ctx.arc(-2,-154+bob,17,Math.PI*.9,Math.PI*2.02);
+    ctx.quadraticCurveTo(14,-138+bob,6,-142+bob);ctx.quadraticCurveTo(-6,-134+bob,-13,-140+bob);
+    ctx.closePath();ctx.fill();
+    poly([[-14,-156+bob],[-24,-112+bob],[-10,-118+bob]],ctx.fillStyle);}
+  /* tay trước + vũ khí theo class, vung khi đánh */
+  var swing=P.atkAnim>0?Math.sin((.28-P.atkAnim)/.28*Math.PI)*1.5-.4:Math.sin(time*2)*.08;
+  ctx.save();ctx.translate(18,-112+bob);ctx.rotate(.5-swing);
+  ctx.strokeStyle=armorCol;ctx.lineWidth=11;ctx.beginPath();
+  ctx.moveTo(0,0);ctx.lineTo(16,20);ctx.stroke();
+  ell(17,22,6,6,"#f2c49b");
+  ctx.translate(17,22);ctx.rotate(-.9+swing*.7);
+  drawWeapon(c.weapon,wepCol);
+  ctx.restore();
+  if(P.hurtT>0){ctx.globalAlpha=Math.min(.55,P.hurtT*2.4);ell(0,-92,42,66,"#ff5a3d");ctx.globalAlpha=P.stealthT>0?.38:1;}
+  ctx.restore();
+  /* khiên thánh */
+  if(P.shield>0){ctx.strokeStyle="rgba(169,214,255,.9)";ctx.lineWidth=3.5;
+    ctx.beginPath();ctx.ellipse(P.x,gy-88,56,80,0,0,Math.PI*2);ctx.stroke();
+    ctx.fillStyle="rgba(127,178,217,.14)";ctx.fill();}
+  /* pet bay theo */
+  if(petIt){var px=P.x-P.face*58,py=gy-118+Math.sin(time*3.2)*9;
+    ell(px,py,17,14,petIt.palette);ell(px-13,py-13,7,9,petIt.palette);ell(px+13,py-13,7,9,petIt.palette);
+    ell(px-5,py-2,3,4,"#241722");ell(px+6,py-2,3,4,"#241722");
+    ell(px,py+6,5,4,"#fff3e0");
+    var wg=Math.sin(time*14)*8;
+    poly([[px-14,py-4],[px-34,py-16-wg],[px-16,py+6]],shade(petIt.palette,36));
+    poly([[px+14,py-4],[px+34,py-16-wg],[px+16,py+6]],shade(petIt.palette,36));}
+  label(P.x,gy-196,cls().name+" · Cấp "+S.level,"#ffe9b8",14);
+}
+function drawWeapon(kind,col){ctx.lineCap="round";
+  if(kind==="sword"){rr(-3,-66,7,52,3,col);poly([[-3,-66],[4,-66],[.5,-84]],col);
+    rr(-13,-16,27,6,3,"#e8b34b");rr(-2.5,-12,6,16,3,"#4d3826");ell(.5,7,5,5,"#9E2B25");}
+  if(kind==="staff"){rr(-3,-78,6,96,3,"#6d4a2b");ell(0,-88,13,13,col);
+    ell(0,-88,7,7,"#ffe3ae");ctx.strokeStyle="#e8b34b";ctx.lineWidth=3;
+    ctx.beginPath();ctx.arc(0,-88,17,0,Math.PI*2);ctx.stroke();}
+  if(kind==="mace"){rr(-3,-44,6,58,3,"#6d4a2b");ell(0,-56,15,17,col);
+    ell(0,-56,8,9,"#ffe9a8");for(var i=0;i<6;i++){var a=i*Math.PI/3;
+      ell(Math.cos(a)*16,-56+Math.sin(a)*17,4,4,"#e8b34b");}}
+  if(kind==="daggers"){rr(-2.5,-40,5,30,2,col);poly([[-2.5,-40],[2.5,-40],[0,-54]],col);
+    rr(-9,-12,18,5,2,"#4A3550");rr(-2,-8,5,13,2,"#241722");}}
+function drawSkeleton(e){var gy=groundY(),s=e.h/118;
+  ctx.save();ctx.translate(e.x,gy);shadow(0,0,36*s);
+  if(e.dead){ctx.globalAlpha=Math.max(0,1-e.deadT/1.6);ctx.rotate(e.face*.9);}
+  ctx.scale(e.face*s,s);
+  var moving=e.aggro&&Math.abs(P.x-e.x)>(e.isBoss?105:62);
+  var bob=moving?Math.abs(Math.sin(e.walk))*4:Math.sin(time*2+e.homeX)*1.6;
+  var leg=moving?Math.sin(e.walk)*15:3;
+  var bone=e.hurtT>0?"#ffb09a":"#efe6d0",boneD="#cfc0a0";
+  var flame=e.isBoss?(e.phase2?"#b388ff":"#6db3e8"):"#7FB2D9";
+  if(e.isBoss){ /* cape rách + giáp */
+    poly([[-14,-150+bob],[-72,-120+bob],[-58,-18],[-16,-52]],e.phase2?"#3a2050":"#2c2438");}
+  ctx.lineCap="round";ctx.strokeStyle=boneD;ctx.lineWidth=9;
+  ctx.beginPath();ctx.moveTo(-5,-56+bob);ctx.lineTo(-5-leg,-4);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(7,-56+bob);ctx.lineTo(7+leg,-4);ctx.stroke();
+  /* xương sườn */
+  ctx.strokeStyle=bone;ctx.lineWidth=5;
+  for(var i=0;i<4;i++){ctx.beginPath();ctx.arc(1,-104+bob+i*13,19-i*2,.15,Math.PI-.15);ctx.stroke();}
+  ctx.beginPath();ctx.moveTo(1,-118+bob);ctx.lineTo(1,-56+bob);ctx.stroke();
+  if(e.isBoss){ /* giáp ngực + vai */
+    var ag=ctx.createLinearGradient(-26,0,28,0);
+    ag.addColorStop(0,"#3a3348");ag.addColorStop(.55,"#5d5470");ag.addColorStop(1,"#8a7fa0");
+    ctx.fillStyle=ag;ctx.beginPath();ctx.moveTo(-25,-126+bob);
+    ctx.quadraticCurveTo(1,-138+bob,27,-126+bob);ctx.lineTo(20,-62+bob);
+    ctx.quadraticCurveTo(1,-54+bob,-18,-62+bob);ctx.closePath();ctx.fill();
+    ell(-24,-122+bob,16,13,"#4a4258");ell(26,-122+bob,16,13,"#4a4258");
+    ell(1,-94+bob,9,11,flame);}
+  /* tay + vũ khí */
+  var swing=(e.atkAnim>0)?Math.sin((.35-Math.max(0,e.atkAnim))/.35*Math.PI)*1.4-.3:Math.sin(time*1.8+e.homeX)*.1;
+  if(e.atkAnim>0)e.atkAnim-=.016;
+  ctx.strokeStyle=bone;ctx.lineWidth=8;
+  ctx.beginPath();ctx.moveTo(-14,-112+bob);ctx.lineTo(-26,-76+bob);ctx.stroke();
+  ctx.save();ctx.translate(16,-110+bob);ctx.rotate(.55-swing);
+  ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(15,19);ctx.stroke();
+  ctx.translate(15,19);ctx.rotate(-.95+swing*.7);
+  if(e.isBoss){rr(-3.5,-86,7,104,3,"#4d3826");
+    poly([[3,-86],[44,-70],[40,-34],[3,-44]],"#9aa7b8");
+    poly([[3,-44],[40,-34],[34,-20],[3,-28]],"#6d7a8c");}
+  else drawWeapon("sword","#c8d2dc");
+  ctx.restore();
+  /* hộp sọ */
+  ell(2,-142+bob,17,19,bone);rr(-8,-128+bob,20,10,4,boneD);
+  ell(9,-144+bob,5.5,7,"#241722");ell(-5,-144+bob,4.5,6,"#241722");
+  ell(9,-144+bob,2.6,3.4,flame); /* lửa hồn trong hốc mắt */
+  if(e.isBoss){poly([[-14,-156+bob],[-30,-182+bob],[-6,-164+bob]],"#4a4258");
+    poly([[18,-156+bob],[34,-182+bob],[10,-164+bob]],"#4a4258");
+    for(var f=0;f<5;f++)ell(-8+f*6,-162+bob+Math.sin(time*6+f)*2,3.4,6,flame);}
+  if(e.stunT>0)label(0,-186+bob,"Choáng!","#ffe9a8",15);
+  ctx.restore();
+  if(!e.dead&&(e.hp<e.maxHp||e.aggro)&&!e.isBoss){
+    var w=64;rr(e.x-w/2,gy-e.h-26,w,8,4,"rgba(20,10,20,.75)");
+    rr(e.x-w/2+1,gy-e.h-25,(w-2)*Math.max(0,e.hp/e.maxHp),6,3,"#c93b2e");
+    label(e.x,gy-e.h-34,S.room===2?"Lính Xương Rừng":"Lính Xương","#f3e9d2",12.5);}
+  if(P.target===e&&!e.dead){ctx.strokeStyle="#ffd34d";ctx.lineWidth=3;
+    ctx.beginPath();ctx.ellipse(e.x,gy+6,44*s,12,0,0,Math.PI*2);ctx.stroke();
+    poly([[e.x-9,gy-e.h-52+Math.sin(time*5)*4],[e.x+9,gy-e.h-52+Math.sin(time*5)*4],[e.x,gy-e.h-38+Math.sin(time*5)*4]],"#ffd34d");}}
+function drawNpc(){if(S.room!==0)return;var gy=groundY(),x=640;
+  shadow(x,gy,34);
+  poly([[x-20,gy-118],[x+20,gy-118],[x+30,gy-4],[x-30,gy-4]],"#5F7D3A");
+  poly([[x-20,gy-118],[x,gy-118],[x+6,gy-4],[x-30,gy-4]],"#4d6830");
+  ell(x,gy-142,16,19,"#e8b98a");
+  ell(x-6,gy-144,2.6,3.4,"#241722");ell(x+6,gy-144,2.6,3.4,"#241722");
+  poly([[x-11,gy-134],[x+11,gy-134],[x,gy-96]],"#f3e9d2"); /* râu trắng */
+  ctx.fillStyle="#7c4a21";ctx.beginPath();ctx.ellipse(x,gy-160,30,9,0,0,Math.PI*2);ctx.fill();
+  rr(x-16,gy-182,32,24,8,"#8a5a2b");
+  label(x,gy-202,"Thương nhân Lão Hạc","#ffe9b8",15);
+  label(x,gy-184,"Chạm để mở cửa hàng","#f3e9d2",12.5);
+  ell(x+62,gy-196+Math.sin(time*3)*4,13,13,"#e8b34b");
+  label(x+62,gy-191+Math.sin(time*3)*4,"!","#5d3a05",16);}
+function drawFx(){var gy=groundY();
+  telegraphs.forEach(function(t){var p=Math.min(1,t.t/t.delay);
+    ctx.fillStyle="rgba(201,59,46,"+(.22+.3*p)+")";
+    ctx.beginPath();ctx.ellipse(t.x,gy+8,t.w/2,26,0,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle="#ff5a3d";ctx.lineWidth=3.5;
+    ctx.beginPath();ctx.ellipse(t.x,gy+8,t.w/2*p,26*p,0,0,Math.PI*2);ctx.stroke();
+    label(t.x,gy-38,"NÉ!","#ff8a75",17);});
+  zonesFx.forEach(function(z){var p=z.t/z.dur;
+    if(z.kind==="ring"){ctx.strokeStyle=z.color;ctx.globalAlpha=1-p;ctx.lineWidth=7;
+      ctx.beginPath();ctx.ellipse(z.x,z.y,z.r*p+16,(z.r*p+16)*.62,0,0,Math.PI*2);ctx.stroke();ctx.globalAlpha=1;}
+    if(z.kind==="crack"){ctx.strokeStyle="#3a2740";ctx.lineWidth=5;
+      for(var i=0;i<7;i++){ctx.beginPath();ctx.moveTo(z.x,gy+8);
+        ctx.lineTo(z.x+(i-3)*44,gy+16+((i*37)%18));ctx.stroke();}
+      ell(z.x,gy+4,60*(1-p)+18,13,"rgba(232,179,75,"+(.6*(1-p))+")");}
+    if(z.kind==="firezone"){ell(z.x,gy+6,z.r,24,"rgba(255,90,30,.4)");
+      for(var f=0;f<9;f++){var fx=z.x-z.r+ (f+.5)*(z.r*2/9),fh=44+Math.sin(time*11+f*2)*16;
+        poly([[fx-13,gy+8],[fx,gy+8-fh],[fx+13,gy+8]],f%2?"#ff7a2f":"#ffb84d");}}
+    if(z.kind==="pillar"){var grd=ctx.createLinearGradient(0,gy-420,0,gy);
+      grd.addColorStop(0,"rgba(255,233,168,0)");grd.addColorStop(1,"rgba(255,233,168,"+(.85*(1-p))+")");
+      ctx.fillStyle=grd;ctx.fillRect(z.x-z.r*.55,gy-420,z.r*1.1,428);
+      ell(z.x,gy+6,z.r,26,"rgba(255,233,168,"+(.7*(1-p))+")");}});
+  projectiles.forEach(function(pr){ctx.save();ctx.translate(pr.x,pr.y);
+    if(pr.kind==="wave"){ctx.rotate(pr.vx>0?0:Math.PI);
+      poly([[26,0],[-16,-30],[-4,0],[-16,30]],"#F2B25C");
+      poly([[14,0],[-10,-17],[-2,0],[-10,17]],"#ffe9a8");}
+    else if(pr.kind==="phoenix"){ctx.scale(pr.vx>0?1:-1,1);
+      var wg=Math.sin(time*16)*14;
+      poly([[-8,0],[-52,-34-wg],[-30,4]],"#ff7a2f");poly([[-8,4],[-48,30+wg],[-26,8]],"#ff9a3d");
+      ell(6,0,30,15,"#ffb84d");poly([[30,-6],[52,0],[30,8]],"#ffe3ae");
+      ell(20,-5,4,4,"#7c2d1c");}
+    else if(pr.kind==="swordrain"){ctx.rotate(.18);drawWeapon("sword","#ffe9a8");}
+    else if(pr.kind==="meteor"){ell(0,0,17,15,"#8a5a3a");ell(-4,-4,9,8,"#ff9a3d");
+      poly([[-8,-8],[-38,-42],[-18,-2]],"rgba(255,122,47,.75)");}
+    else{var g=ctx.createRadialGradient(0,0,2,0,0,pr.r*1.9);
+      g.addColorStop(0,"#ffffff");g.addColorStop(.35,pr.color);g.addColorStop(1,"rgba(0,0,0,0)");
+      ctx.fillStyle=g;ctx.beginPath();ctx.arc(0,0,pr.r*1.9,0,Math.PI*2);ctx.fill();}
+    ctx.restore();});
+  particles.forEach(function(p){ctx.globalAlpha=Math.max(0,1-p.t/p.life);
+    ell(p.x,p.y,p.r,p.r,p.color);ctx.globalAlpha=1;});
+  floaters.forEach(function(f){ctx.globalAlpha=Math.max(0,1-f.t/1.15);
+    label(f.x,f.y,f.text,f.color,f.big?22:16);ctx.globalAlpha=1;});
+}
+function draw(){var rect=canvas.getBoundingClientRect(),sc=viewScale();
+  var dpr=Math.min(2,window.devicePixelRatio||1);
+  ctx.setTransform(dpr*sc,0,0,dpr*sc,0,0);
+  drawBackground();
+  ctx.save();
+  var sx=shake?(Math.random()*2-1)*shake:0,sy=shake?(Math.random()*2-1)*shake*.6:0;
+  ctx.translate(-camX+sx,sy);
+  drawNpc();
+  var actors=enemies.slice();actors.sort(function(a,b){return a.x-b.x;});
+  actors.forEach(drawSkeleton);
+  drawPlayer();
+  drawFx();
+  ctx.restore();
+  if(P.deadT>0){ctx.fillStyle="rgba(24,8,20,.45)";
+    ctx.fillRect(0,0,rect.width/sc,rect.height/sc);
+    label(rect.width/sc/2,rect.height/sc/2,"Gục ngã — hồi sinh sau "+Math.ceil(P.deadT)+" giây…","#ffb09a",26);}
+}
+
+/* ================= Skill bar ================= */
+var SKILL_ICONS=[
+ '<path d="M4 20L17 7M14 3l7 7-3.5 1L13 6.5zM3 16l5 5-2 2-5-5z"/>',
+ '<path d="M12 3c2 4 6 6 6 11a6 6 0 11-12 0c0-3 2-5 3-7 1 2 2 3 3 3 0-3 0-5 0-7z"/>',
+ '<path d="M13 2L5 13h6l-2 9 9-12h-6z"/>',
+ '<path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z"/>'];
+function buildSkillBar(){var c=cls();
+  $("skillBar").innerHTML=
+   '<button type="button" class="skill atk" id="btnAtk" aria-label="Đánh thường">'+
+   '<span class="key">J</span><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2">'+SKILL_ICONS[0]+'</svg><small>Đánh</small></button>'+
+   c.skills.map(function(sk,i){
+     return '<button type="button" class="skill" data-skill="'+i+'" aria-label="'+esc(sk.name)+
+      '" title="'+esc(sk.name)+" — "+esc(sk.desc)+'" style="background:radial-gradient(circle at 35% 28%,'+
+      shade(c.fx.charAt(0)==="#"?c.fx:"#888888",30)+","+shade(c.cape.charAt(0)==="#"?c.cape:"#444444",-6)+')">'+
+      '<span class="key">'+(i+1)+'</span><span class="mana">'+sk.mana+'</span>'+
+      '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2">'+SKILL_ICONS[i]+'</svg>'+
+      '<small>'+esc(sk.name)+'</small><span class="cd"></span></button>';}).join("");
+  $("btnAtk").addEventListener("pointerdown",function(ev){ev.preventDefault();basicAttack();});
+  $("skillBar").querySelectorAll("[data-skill]").forEach(function(b){
+    b.addEventListener("pointerdown",function(ev){ev.preventDefault();
+      useSkill(parseInt(b.getAttribute("data-skill"),10));});});
+  refreshSkillBar();}
+function refreshSkillBar(){refreshSkillCooldowns();}
+function refreshSkillCooldowns(){var c=cls();
+  $("skillBar").querySelectorAll("[data-skill]").forEach(function(b){
+    var i=parseInt(b.getAttribute("data-skill"),10),sk=c.skills[i];
+    var cdEl=b.querySelector(".cd");
+    if(cdEl)cdEl.style.height=(P.cds[i]>0?Math.round(P.cds[i]/sk.cd*100):0)+"%";
+    b.disabled=P.cds[i]>0||P.mp<sk.mana;});}
+
+/* ================= Input ================= */
+window.addEventListener("keydown",function(ev){
+  if(ev.target&&/INPUT|TEXTAREA|SELECT/.test(ev.target.tagName))return;
+  var k=ev.key.toLowerCase();
+  if(k==="a"||k==="arrowleft"){keys.left=true;ev.preventDefault();}
+  if(k==="d"||k==="arrowright"){keys.right=true;ev.preventDefault();}
+  if(k==="j"||k===" "){basicAttack();ev.preventDefault();}
+  if(k>="1"&&k<="4")useSkill(parseInt(k,10)-1);
+  if(k==="c")showPanel(openPanel==="panelClass"?null:"panelClass");
+  if(k==="b")showPanel(openPanel==="panelBag"?null:"panelBag");
+  if(k==="escape")closePanels();});
+window.addEventListener("keyup",function(ev){var k=ev.key.toLowerCase();
+  if(k==="a"||k==="arrowleft")keys.left=false;
+  if(k==="d"||k==="arrowright")keys.right=false;});
+function holdBtn(id,dir){var el=$(id);
+  function on(ev){ev.preventDefault();touchMove=dir;}
+  function off(ev){ev.preventDefault();if(touchMove===dir)touchMove=0;}
+  el.addEventListener("pointerdown",on);el.addEventListener("pointerup",off);
+  el.addEventListener("pointerleave",off);el.addEventListener("pointercancel",off);}
+holdBtn("btnLeft",-1);holdBtn("btnRight",1);
+canvas.addEventListener("pointerdown",function(ev){
+  if(openPanel)return;
+  var rect=canvas.getBoundingClientRect(),sc=viewScale();
+  var wx=(ev.clientX-rect.left)/sc+camX,wy=(ev.clientY-rect.top)/sc;
+  if(S.room===0&&Math.abs(wx-640)<80&&wy>groundY()-230){showPanel("panelShop");return;}
+  var hit=null,best=1e9;
+  enemies.forEach(function(e){if(e.dead)return;
+    var d=Math.abs(e.x-wx);
+    if(d<Math.max(56,e.h*.42)&&wy>groundY()-e.h-50&&d<best){best=d;hit=e;}});
+  if(hit){P.target=hit;P.moveTo=null;toast("Khóa mục tiêu: "+(hit.isBoss?"Hiệp Sĩ Xương":"Lính Xương"));}
+  else{P.target=null;P.moveTo=Math.max(34,Math.min(ROOMS[S.room].w-34,wx));}});
+
+/* ================= Main loop ================= */
+var lastTs=0;
+function frame(ts){var dt=Math.min(.05,(ts-lastTs)/1000||.016);lastTs=ts;
+  if(!openPanel)update(dt);else{time+=dt;}
+  draw();requestAnimationFrame(frame);}
+resize();enterRoom(0,true);P.x=300;resetVitals();buildSkillBar();syncHud();
+setTimeout(function(){toast("Chào mừng tới Bình Minh Giới! Qua cổng phải để farm lính xương, chạm Lão Hạc để mua đồ.");},350);
+requestAnimationFrame(frame);
+
+</script>
+</body>
+</html>

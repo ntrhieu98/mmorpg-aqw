@@ -2,6 +2,8 @@ import crypto from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { z } from 'zod';
 import { EconomyError, type AccountRecord, type CharacterSnapshot, type GameRepository } from '@aethelore/db';
+import type { StructuredLogger } from './logger.js';
+import { PublicError, internalCause, publicMessage } from './public-error.js';
 import type { RedisBus } from './redis-bus.js';
 
 export interface TokenPayload {
@@ -106,15 +108,22 @@ const ResolveRoomSchema = z.object({
   gotoPlayer: z.string().min(1).max(24).optional(),
 });
 
-export class AuthService {
-  private readonly secret: string;
+/** Anyone who knows this secret can sign in as any character, so there is no built-in default. */
+export function resolveAuthSecret(env: NodeJS.ProcessEnv, usesDatabase: boolean, logger: StructuredLogger): string {
+  const secret = env.AUTH_SECRET?.trim();
+  if (secret) return secret;
+  if (env.NODE_ENV === 'production' || usesDatabase) {
+    throw new Error('AUTH_SECRET is required in production and whenever DATABASE_URL is set. Generate one with: openssl rand -hex 32');
+  }
+  logger.warn('auth_secret_generated', { note: 'AUTH_SECRET is not set; sign-in tokens stop working when this process restarts' });
+  return crypto.randomBytes(32).toString('hex');
+}
 
+export class AuthService {
   constructor(
     private readonly repo: GameRepository,
-    secret = process.env.AUTH_SECRET ?? 'aethelore-dev-hmac-secret-change-in-prod',
-  ) {
-    this.secret = secret;
-  }
+    private readonly secret: string,
+  ) {}
 
   signToken(payload: Omit<TokenPayload, 'exp'>, ttlSec = 60 * 60 * 24 * 7): string {
     const full: TokenPayload = { ...payload, exp: Math.floor(Date.now() / 1000) + ttlSec };
@@ -175,17 +184,38 @@ async function readJsonBody(req: IncomingMessage): Promise<unknown> {
   for await (const chunk of req) {
     const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     total += buf.length;
-    if (total > 32 * 1024) throw new Error('Body too large');
+    if (total > 32 * 1024) throw new PublicError('Body too large');
     chunks.push(buf);
   }
   const raw = Buffer.concat(chunks).toString('utf8').trim();
-  return raw ? JSON.parse(raw) : {};
+  try {
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    throw new PublicError('Invalid JSON body');
+  }
 }
 
 function sendJson(res: ServerResponse, status: number, body: unknown): void {
   res.statusCode = status;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.end(JSON.stringify(body));
+}
+
+const STATUS_BY_CODE: Partial<Record<EconomyError['code'], number>> = {
+  INVALID_CREDENTIALS: 401,
+  USERNAME_TAKEN: 409,
+  EMAIL_TAKEN: 409,
+  NAME_TAKEN: 409,
+};
+
+function sendError(res: ServerResponse, logger: StructuredLogger, route: string, err: unknown): void {
+  if (err instanceof EconomyError) {
+    return sendJson(res, STATUS_BY_CODE[err.code] ?? 400, { error: err.message, code: err.code });
+  }
+  const message = err instanceof z.ZodError ? err.message : publicMessage(err);
+  if (message) return sendJson(res, 400, { error: message });
+  logger.error('request_failed', { route, error: internalCause(err) });
+  sendJson(res, 500, { error: 'Internal server error' });
 }
 
 function extractBearer(req: IncomingMessage): string | null {
@@ -202,8 +232,23 @@ export interface ExpressLikeApp {
 
 export function mountPortalRoutes(
   app: ExpressLikeApp,
-  deps: { auth: AuthService; repo: GameRepository; redis: RedisBus; metrics: MetricsCollector },
+  deps: { auth: AuthService; repo: GameRepository; redis: RedisBus; metrics: MetricsCollector; logger: StructuredLogger },
 ): void {
+  /**
+   * shortcut: counted per process and per socket address, so players behind one reverse proxy share the limit;
+   * use the client address reported by the proxy once there is a trusted one.
+   */
+  const allowFrom = (req: IncomingMessage, res: ServerResponse, bucket: string, limit: number, windowMs: number, error: string): boolean => {
+    if (deps.redis.checkRateLimit(`${bucket}:${req.socket.remoteAddress}`, limit, windowMs)) return true;
+    deps.metrics.rateLimitDrops += 1;
+    sendJson(res, 429, { error });
+    return false;
+  };
+
+  /** Checked before hashing a password, which is slow on purpose. */
+  const allowPasswordAttempt = (req: IncomingMessage, res: ServerResponse): boolean =>
+    allowFrom(req, res, 'auth', 10, 60_000, 'Too many attempts, please wait a minute');
+
   app.use((req, res, next) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
@@ -239,11 +284,13 @@ export function mountPortalRoutes(
 
   app.post('/api/auth/guest', async (req, res) => {
     try {
+      // Roomy enough for a household or office behind one address, where each new browser tab makes a guest
+      if (!allowFrom(req, res, 'guest', 60, 600_000, 'Too many new guests, please wait a few minutes')) return;
       const parsed = GuestReqSchema.parse(await readJsonBody(req));
       const result = await deps.auth.createGuest(parsed.characterName);
       sendJson(res, 201, result);
     } catch (err) {
-      sendJson(res, 400, { error: err instanceof Error ? err.message : 'Bad request' });
+      sendError(res, deps.logger, '/api/auth/guest', err);
     }
   });
 
@@ -251,34 +298,39 @@ export function mountPortalRoutes(
     try {
       const token = extractBearer(req);
       if (!token) return sendJson(res, 401, { error: 'Missing Authorization Bearer token' });
+      if (!allowPasswordAttempt(req, res)) return;
       const parsed = UpgradeReqSchema.parse(await readJsonBody(req));
       const result = await deps.auth.upgradeGuest(token, parsed.username, parsed.password, parsed.email);
       sendJson(res, 200, result);
     } catch (err) {
-      const status = err instanceof EconomyError && err.code === 'INVALID_CREDENTIALS' ? 401 : 400;
-      sendJson(res, status, { error: err instanceof Error ? err.message : 'Upgrade failed', code: err instanceof EconomyError ? err.code : undefined });
+      sendError(res, deps.logger, '/api/auth/upgrade', err);
     }
   });
 
   app.post('/api/auth/login', async (req, res) => {
     try {
+      if (!allowPasswordAttempt(req, res)) return;
       const parsed = LoginReqSchema.parse(await readJsonBody(req));
       const result = await deps.auth.login(parsed.username, parsed.password);
       sendJson(res, 200, result);
     } catch (err) {
-      sendJson(res, 401, { error: err instanceof Error ? err.message : 'Invalid credentials' });
+      sendError(res, deps.logger, '/api/auth/login', err);
     }
   });
 
   app.get('/api/auth/me', async (req, res) => {
     const payload = deps.auth.verifyToken(extractBearer(req));
     if (!payload) return sendJson(res, 401, { error: 'Unauthorized' });
-    const [account, character] = await Promise.all([
-      deps.repo.getAccountById(payload.accountId),
-      deps.repo.loadCharacter(payload.characterId),
-    ]);
-    if (!account || !character) return sendJson(res, 404, { error: 'Profile not found' });
-    sendJson(res, 200, { account, character });
+    try {
+      const [account, character] = await Promise.all([
+        deps.repo.getAccountById(payload.accountId),
+        deps.repo.loadCharacter(payload.characterId),
+      ]);
+      if (!account || !character) return sendJson(res, 404, { error: 'Profile not found' });
+      sendJson(res, 200, { account, character });
+    } catch (err) {
+      sendError(res, deps.logger, '/api/auth/me', err);
+    }
   });
 
   app.post('/api/rooms/resolve', async (req, res) => {
@@ -301,7 +353,7 @@ export function mountPortalRoutes(
       if (!resolved) return sendJson(res, 404, { error: `Unknown map "${parsed.target}"` });
       sendJson(res, 200, resolved);
     } catch (err) {
-      sendJson(res, 400, { error: err instanceof Error ? err.message : 'Invalid resolve payload' });
+      sendError(res, deps.logger, '/api/rooms/resolve', err);
     }
   });
 }
