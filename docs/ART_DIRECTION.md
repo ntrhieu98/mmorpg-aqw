@@ -53,6 +53,13 @@ One universal rigged skeleton (`hero_base.skel` / `.json`) shared across Body Ty
 ### 2.3 Canonical 12 Animations (60 FPS, Cross-Fade Mix Matrix)
 **Base pose (painted heroes):** standing upright, legs nearly straight, far arm down, weapon hand in front of the near hip, blade tilted about 16° below horizontal, as in AQW. Every one-shot leaves this pose and returns to it (`STANCE` in `apps/client/src/demo/knight-clips.ts`). New weapons are cut so that they show this tilt in the hand.
 
+**Shared motions (decided 2026-12-25):**
+- Stance and run are locked only after a second armor and a staff fit without a change to the skeleton.
+- Every class uses the same seven skill motions: slash, thrust, spin, slam, forward shot, raise and cast, self-buff. Effects and colours make the skills differ.
+- One hold per weapon type, in this order: one-handed (done), two-handed, staff, bow, daggers.
+- Male and female heroes share the skeleton. Armor is painted once; a second chest is painted only where it is needed.
+- The head size is settled at `/demo` (100, 125 or 150%) before the first helm is painted. The original has 4.5 to 5 heads per body, ours about 7.
+
 | Animation | Loop | Duration | Purpose / Mix Time (`0.12s` default) |
 |---|---:|---:|---|
 | `idle` | Yes | 1.6s | Breathing chest rise, gentle weapon sway, eye blink track |

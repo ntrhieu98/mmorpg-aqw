@@ -51,6 +51,7 @@ class Fighter {
   elapsed = 0;
   facing: 1 | -1 = 1;
   hp = PARTNER_HP;
+  headSize = 1;
   private flash = 0;
   private readonly label: Text;
   private readonly shadow = new Graphics().ellipse(0, -10, 74, 15).fill({ color: 0x1c1024, alpha: 0.2 }).ellipse(0, -10, 54, 10).fill({ color: 0x1c1024, alpha: 0.28 });
@@ -102,13 +103,14 @@ class Fighter {
   update(dt: number): void {
     this.elapsed += dt;
     this.flash = Math.max(0, this.flash - dt);
+    this.hero.headSize = this.headSize;
     this.hero.update(this.anim, this.elapsed, DURATION[this.anim] ?? 1, dt, this.x, this.y, this.facing, this.scale);
     this.hero.view.tint = this.flash > 0 ? 0xffb4a4 : 0xffffff;
     this.hero.view.scale.set(this.facing * this.scale, this.scale);
     const fallen = this.anim === 'death' ? clamp((this.elapsed / DURATION.death! - 0.4) / 0.35, 0, 1) : 0;
     this.shadow.position.x = -this.facing * this.size(85) * fallen;
     this.shadow.scale.set(this.size(1 + fallen), this.size(1));
-    this.label.y = this.size(-266);
+    this.label.y = this.size(-266 - 46 * (this.headSize - 1));
     this.root.position.set(this.x, this.y);
     this.root.zIndex = this.y;
   }
@@ -118,6 +120,7 @@ export class KnightDemo {
   readonly app = new Application();
   zoom = 1;
   walking = false;
+  headSize = 1;
   readonly readyAt: number[] = SKILLS.map(() => 0);
   time = 0;
 
@@ -138,14 +141,15 @@ export class KnightDemo {
   private wardrobe!: Wardrobe;
   private tex!: { crescent: Texture; ring: Texture };
 
-  async mount(el: HTMLElement): Promise<void> {
+  /** `extra`: items to load besides the two outfits. */
+  async mount(el: HTMLElement, extra: readonly string[] = []): Promise<void> {
     const { app } = this;
     await app.init({ width: VIEW_W, height: VIEW_H, background: '#1d2438', antialias: true, resolution: Math.min(window.devicePixelRatio || 1, 2), autoDensity: true, preference: 'webgl' });
     const load = (name: string): Promise<Texture> => Assets.load<Texture>({ src: `/assets/demo/${name}`, data: { autoGenerateMipmaps: true } });
     this.wardrobe = new Wardrobe(app.renderer);
     const [[far, plaza, front, crescent, ring]] = await Promise.all([
       Promise.all(['plaza-far.webp', 'plaza.webp', 'plaza-front.png', 'crescent.png', 'ring.png'].map(load)) as Promise<[Texture, Texture, Texture, Texture, Texture]>,
-      this.wardrobe.load([...START_ITEMS, ...PARTNER_ITEMS]),
+      this.wardrobe.load([...START_ITEMS, ...PARTNER_ITEMS, ...extra]),
     ]);
     if (this.destroyed) {
       this.ready = true;
@@ -171,7 +175,7 @@ export class KnightDemo {
     world.addChild(hills, back, this.vfx.lightLayer, actors, this.vfx.fxLayer, grass, this.vfx.numberLayer);
     app.stage.addChild(world);
 
-    this.hero = new Fighter(this.wardrobe.dress(START_ITEMS, PAINT_COLORS), 'Knight', this.stageW / 2 - 60, 606);
+    this.hero = new Fighter(this.wardrobe.dress(START_ITEMS, {}), 'Knight', this.stageW / 2 - 60, 606);
     this.partner = new Fighter(this.wardrobe.dress(PARTNER_ITEMS, PARTNER_COLORS), 'Sparring Partner', this.stageW / 2 + 200, 606);
     this.partner.facing = -1;
     this.camX = this.hero.x;
@@ -196,6 +200,7 @@ export class KnightDemo {
       const step = this.vfx.hitStopRemaining > 0 ? 0 : dt;
       this.time += dt;
       this.move(step);
+      this.hero.headSize = this.partner.headSize = this.headSize;
       this.hero.update(step);
       this.partner.update(step);
 
@@ -234,7 +239,7 @@ export class KnightDemo {
   }
 
   /** Changes clothes: other items hang on the same skeleton, colours are baked in once. */
-  wear(items: readonly string[], colors: HeroColors): void {
+  wear(items: readonly string[], colors: Partial<HeroColors>): void {
     if (this.ready) this.hero.wear(this.wardrobe.dress(items, colors));
   }
 

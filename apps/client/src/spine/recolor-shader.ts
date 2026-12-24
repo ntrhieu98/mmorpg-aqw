@@ -16,9 +16,6 @@ import { hexToRgbNormalized, type HeroColors } from '@aethelore/shared';
 
 /** The colours the painted items are drawn in. With these, painted art comes out exactly as painted. */
 export const PAINT_COLORS: HeroColors = { base: '#bda390', trim: '#a46c3e', acc: '#862e21', hair: '#673b1e', skin: '#e29656', eye: '#754023' };
-const paint = (key: keyof HeroColors, vec: string): string => `${vec}(${hexToRgbNormalized(PAINT_COLORS[key]).map((v) => v.toFixed(4)).join(', ')})`;
-const paintSum = (vec: string): string =>
-  `${paint('base', vec)} * wBase + ${paint('trim', vec)} * wTrim + ${paint('acc', vec)} * wAcc + ${paint('hair', vec)} * wHair + ${paint('skin', vec)} * wSkin + ${paint('eye', vec)} * wEye`;
 
 const RECOLOR_GLSL_FRAG = `#version 300 es
 precision highp float;
@@ -36,6 +33,12 @@ uniform vec3 uColorAcc;
 uniform vec3 uColorHair;
 uniform vec3 uColorSkin;
 uniform vec3 uColorEye;
+uniform vec3 uPaintBase;
+uniform vec3 uPaintTrim;
+uniform vec3 uPaintAcc;
+uniform vec3 uPaintHair;
+uniform vec3 uPaintSkin;
+uniform vec3 uPaintEye;
 uniform float uPainted;
 
 void main() {
@@ -77,7 +80,7 @@ void main() {
 
   // Painted art: only the paint's own colour is exchanged, so shading and brush strokes stay.
   if (uPainted > 0.5) {
-    vec3 own = ${paintSum('vec3')};
+    vec3 own = uPaintBase * wBase + uPaintTrim * wTrim + uPaintAcc * wAcc + uPaintHair * wHair + uPaintSkin * wSkin + uPaintEye * wEye;
     float shade = dot(rgb, vec3(0.299, 0.587, 0.114)) / max(dot(own, vec3(0.299, 0.587, 0.114)), 0.01);
     finalColor = vec4(clamp(rgb + (target - own) * shade * hasMask, 0.0, 1.0) * diff.a, diff.a);
     return;
@@ -119,6 +122,12 @@ struct RecolorUniforms {
   uColorHair: vec3<f32>,
   uColorSkin: vec3<f32>,
   uColorEye: vec3<f32>,
+  uPaintBase: vec3<f32>,
+  uPaintTrim: vec3<f32>,
+  uPaintAcc: vec3<f32>,
+  uPaintHair: vec3<f32>,
+  uPaintSkin: vec3<f32>,
+  uPaintEye: vec3<f32>,
   uPainted: f32,
 };
 
@@ -180,7 +189,7 @@ fn mainFragment(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
   ) / max(wSum, 1.0);
 
   if (rec.uPainted > 0.5) {
-    let own = ${paintSum('vec3<f32>')};
+    let own = rec.uPaintBase * wBase + rec.uPaintTrim * wTrim + rec.uPaintAcc * wAcc + rec.uPaintHair * wHair + rec.uPaintSkin * wSkin + rec.uPaintEye * wEye;
     let shade = dot(rgb, vec3<f32>(0.299, 0.587, 0.114)) / max(dot(own, vec3<f32>(0.299, 0.587, 0.114)), 0.01);
     return vec4<f32>(clamp(rgb + (target - own) * shade * hasMask, vec3<f32>(0.0), vec3<f32>(1.0)) * diff.a, diff.a);
   }
@@ -200,7 +209,9 @@ fn mainFragment(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
 }
 `;
 
-export function createRecolorFilter(maskTexture: Texture, colors: HeroColors, painted = false): Filter {
+/** `paint`: the colours a painted item is drawn in; without it the art is cel-shaded grey. */
+export function createRecolorFilter(maskTexture: Texture, colors: HeroColors, paint?: HeroColors): Filter {
+  const own = paint ?? PAINT_COLORS;
   const glProgram = GlProgram.from({
     vertex: defaultFilterVert,
     fragment: RECOLOR_GLSL_FRAG,
@@ -226,7 +237,13 @@ export function createRecolorFilter(maskTexture: Texture, colors: HeroColors, pa
         uColorHair: { value: new Float32Array(hexToRgbNormalized(colors.hair)), type: 'vec3<f32>' },
         uColorSkin: { value: new Float32Array(hexToRgbNormalized(colors.skin)), type: 'vec3<f32>' },
         uColorEye: { value: new Float32Array(hexToRgbNormalized(colors.eye)), type: 'vec3<f32>' },
-        uPainted: { value: painted ? 1 : 0, type: 'f32' },
+        uPaintBase: { value: new Float32Array(hexToRgbNormalized(own.base)), type: 'vec3<f32>' },
+        uPaintTrim: { value: new Float32Array(hexToRgbNormalized(own.trim)), type: 'vec3<f32>' },
+        uPaintAcc: { value: new Float32Array(hexToRgbNormalized(own.acc)), type: 'vec3<f32>' },
+        uPaintHair: { value: new Float32Array(hexToRgbNormalized(own.hair)), type: 'vec3<f32>' },
+        uPaintSkin: { value: new Float32Array(hexToRgbNormalized(own.skin)), type: 'vec3<f32>' },
+        uPaintEye: { value: new Float32Array(hexToRgbNormalized(own.eye)), type: 'vec3<f32>' },
+        uPainted: { value: paint ? 1 : 0, type: 'f32' },
       },
       uMaskTexture: maskTexture.source,
       uMaskSampler: maskTexture.source.style,
@@ -253,8 +270,8 @@ export class AtlasRecolorBaker {
   private readonly container: Container;
   private readonly sprite: Sprite;
 
-  constructor(diffuseTexture: Texture, maskTexture: Texture, initialColors: HeroColors, painted = false) {
-    this.filter = createRecolorFilter(maskTexture, initialColors, painted);
+  constructor(diffuseTexture: Texture, maskTexture: Texture, initialColors: HeroColors, paint?: HeroColors) {
+    this.filter = createRecolorFilter(maskTexture, initialColors, paint);
     this.sprite = new Sprite(diffuseTexture);
     this.container = new Container();
     this.container.addChild(this.sprite);

@@ -19,6 +19,8 @@ const clamp = (v: number, limit: number): number => Math.max(-limit, Math.min(li
 
 export class SkeletalHero {
   readonly view: Mesh<MeshGeometry>;
+  /** 1 is the size the head is painted in. */
+  headSize = 1;
   private readonly skeleton: Skeleton;
   private readonly mesh: SkinnedMesh;
   private readonly clips: Record<string, CompiledClip>;
@@ -29,7 +31,7 @@ export class SkeletalHero {
   private readonly from: Float32Array;
   private readonly blended: Float32Array;
   private readonly pose: Float32Array;
-  private readonly bone: { torso: number; hair: number; capeA: number; capeB: number; capeC: number };
+  private readonly bone: { torso: number; head: number; hair: number; capeA: number; capeB: number; capeC: number };
 
   private anim: CanonicalAnimation | null = null;
   private lastElapsed = 0;
@@ -66,6 +68,7 @@ export class SkeletalHero {
     this.stancePull = (skeleton.joint[this.legs[1]!.foot * 2]! - skeleton.joint[this.legs[0]!.foot * 2]! - 96) / 2;
     this.bone = {
       torso: boneIndex(skeleton, 'torso'),
+      head: boneIndex(skeleton, 'head'),
       hair: boneIndex(skeleton, 'hair'),
       capeA: boneIndex(skeleton, 'capeA'),
       capeB: boneIndex(skeleton, 'capeB'),
@@ -152,6 +155,8 @@ export class SkeletalHero {
 
     updateWorld(this.skeleton, this.pose);
     this.applySprings(dt, x, y, facing, scale);
+    this.pose[this.bone.head * STRIDE + CH.sx]! += this.headSize - 1;
+    this.pose[this.bone.head * STRIDE + CH.sy]! += this.headSize - 1;
     updateWorld(this.skeleton, this.pose);
     for (const leg of this.legs) solveLeg(this.skeleton, leg, this.pose);
     updateWorld(this.skeleton, this.pose);

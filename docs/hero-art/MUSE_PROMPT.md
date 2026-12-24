@@ -96,4 +96,14 @@ Change only cell {N}: {what is wrong and how it should look}. Keep every other c
 
 Save results as `painted/<item-name>.png`, for example `painted/armor_storm_mage.png`.
 
-`pnpm assets:template` in `tools/asset-pipeline` draws the first two attachments again after a change of the skeleton or the stance. `style-hero.png` is a picture of the hero at `/demo` and is replaced by hand. The importer that cuts the finished sheet is not written yet.
+`pnpm assets:template` in `tools/asset-pipeline` draws the first two attachments again after a change of the skeleton or the stance. `style-hero.png` is a picture of the hero at `/demo` and is replaced by hand.
+
+## Put it in the game
+
+In `tools/asset-pipeline`, name the picture and the colours it is painted in. Players can change the parts in those colours; everything else keeps its paint.
+
+```bash
+pnpm assets:import armor_storm_mage --base '#2b4a9a' --trim '#c4c8d0' --acc '#7a35c8'
+```
+
+The command prints a `/demo?wear=...` address to try the item on. Each kind of part becomes its own item: a full set named `storm_mage` gives `helm_storm_mage`, `armor_storm_mage` and so on. Head and hair cells also take `--skin`, `--eye` and `--hair`. It stops with the cell number when paint leaves a cell. `pnpm assets:check` tests the importer itself.

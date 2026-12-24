@@ -33,12 +33,12 @@ export class Wardrobe {
         Assets.load<Texture>(`${DIR}/${id}@1.5x.png`),
         Assets.load<Texture>(`${DIR}/${id}_mask@1.5x.png`),
       ]);
-      this.items.set(id, { data, picture, baker: new AtlasRecolorBaker(picture, mask, PAINT_COLORS, true) });
+      this.items.set(id, { data, picture, baker: new AtlasRecolorBaker(picture, mask, PAINT_COLORS, { ...PAINT_COLORS, ...data.paint }) });
     }));
   }
 
-  /** The caller owns the texture. Items must be loaded. */
-  dress(ids: readonly string[], colors: HeroColors): Outfit {
+  /** The caller owns the texture. Items must be loaded; a colour left out stays as each item is painted. */
+  dress(ids: readonly string[], colors: Partial<HeroColors>): Outfit {
     let width = 0;
     const worn = ids.map((id) => {
       const item = this.items.get(id);
@@ -49,7 +49,7 @@ export class Wardrobe {
     });
     const height = Math.max(...worn.map((w) => w.picture.height));
     const texture = RenderTexture.create({ width, height, resolution: RES, autoGenerateMipmaps: true });
-    for (const { baker, x } of worn) baker.bake(this.renderer, colors, texture, x);
+    for (const { baker, data, x } of worn) baker.bake(this.renderer, { ...PAINT_COLORS, ...data.paint, ...colors }, texture, x);
     texture.source.updateMipmaps();
     return { rig: assembleRig(PAINTED_TEMPLATE, worn), texture };
   }

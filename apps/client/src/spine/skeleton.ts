@@ -1,5 +1,6 @@
 // Pure maths of the in-house 2D skeleton: bone transforms, skin weights, keyframe sampling,
 // pose blending and two-bone leg IK. No Pixi imports, so skeleton.check.ts can run on its own.
+import type { HeroColors } from '@aethelore/shared';
 
 /** name, parent name, joint x, joint y (pixels of the hero picture). Parents come first. */
 export type BoneDef = readonly [string, string | null, number, number];
@@ -30,6 +31,8 @@ export interface RigData {
 
 /** The JSON next to an item's picture: its layers, and where each one sits in the dressed hero (`z`, back to front). */
 export interface ItemData {
+  /** The colours it is painted in, where they differ from PAINT_COLORS. */
+  paint?: Partial<HeroColors>;
   layers: readonly (RigData['layers'][number] & { readonly z: number })[];
 }
 

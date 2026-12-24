@@ -7,6 +7,8 @@
     "assets:build": "tsx src/build-assets.ts",
     "assets:heroes": "tsx src/build-hero-parts.ts",
     "assets:template": "tsx src/build-hero-template.ts",
+    "assets:import": "tsx src/import-item.ts",
+    "assets:check": "tsx src/sheet-cutter.check.ts",
     "assets:validate": "tsx src/validate-assets.ts",
     "build": "tsc --noEmit",
     "typecheck": "tsc --noEmit"

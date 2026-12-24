@@ -3,7 +3,9 @@
 // cuts from flattened sheets, replace with separate transparent parts when Muse has drawn them.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import sharp, { type OverlayOptions } from 'sharp';
+import type { SkinDef } from '../../../apps/client/src/spine/skeleton.js';
 import { matteOutBackground } from './alpha-matte.js';
+import { ID, RES, place, writeItem, type Cut, type P } from './item-atlas.js';
 
 const SHEETS = '../../aqw-rea-painted/handoff-local';
 const PARTS = `${SHEETS}/mau-nhan-vat-tach-lop-B.webp`;
@@ -15,13 +17,8 @@ const OUT = '../../apps/client/public/assets/demo';
 const RIG = '../../apps/client/src/spine/rigs/knight-rig.ts';
 const GEAR = `${SHEETS}/mau-mot-base-ba-bo-giap-B.webp`;
 
-/** Atlas pixels per rig unit; the file is named @1.5x so that Pixi maps it back. */
-const RES = 1.5;
 const [W, H] = [600, 512];
-const PAD = 4;
 
-type P = readonly [number, number];
-type SkinDef = string | { origin: P; axis: P; stops: readonly (readonly [number, string])[] };
 interface Part {
   name: string;
   item: string;
@@ -128,13 +125,6 @@ const polyMask = (part: Part, poly: readonly P[]): Buffer => Buffer.from(
   `<svg xmlns="http://www.w3.org/2000/svg" width="${part.box[2]}" height="${part.box[3]}"><polygon points="${poly.map(([x, y]) => `${x - part.box[0]},${y - part.box[1]}`).join(' ')}"/></svg>`,
 );
 
-interface Cut { data: Buffer; width: number; height: number; x: number; y: number }
-
-async function trimmed(png: Buffer, x: number, y: number): Promise<Cut> {
-  const { data, info } = await sharp(png).trim({ background: '#0000', threshold: 4 }).png().toBuffer({ resolveWithObject: true });
-  return { data, width: info.width, height: info.height, x: x - (info.trimOffsetLeft ?? 0) / RES, y: y - (info.trimOffsetTop ?? 0) / RES };
-}
-
 async function cut(part: Part): Promise<Cut> {
   const [left, top, width, height] = part.box;
   const raw = await sharp(part.sheet ?? PARTS).extract({ left, top, width, height }).ensureAlpha().raw().toBuffer();
@@ -161,22 +151,8 @@ async function cut(part: Part): Promise<Cut> {
     img = await sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } }).composite([{ input: blade }]).png().toBuffer();
     origin = [left - m, top - m];
   }
-  const k = part.scale * RES;
-  const meta = await sharp(img).metadata();
-  const [w, h] = [Math.round(meta.width! * k), Math.round(meta.height! * k)];
-  const scaled = await sharp(img).resize(w, h, { fit: 'fill' }).png().toBuffer();
-  const turn = part.turn ?? 0;
-  const { data, info } = await sharp(scaled).rotate(turn, { background: '#0000' }).png().toBuffer({ resolveWithObject: true });
-  // The picture turns around its centre.
-  const [ax, ay] = [(part.from[0] - origin[0]) * k - w / 2, (part.from[1] - origin[1]) * k - h / 2];
-  const [c, s] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)];
-  const px = info.width / 2 + ax * c - ay * s;
-  const py = info.height / 2 + ax * s + ay * c;
-  return trimmed(data, part.to[0] - px / RES, part.to[1] - py / RES);
+  return place(img, origin, part);
 }
-
-/** Mask colours of the six player colours; must match the ids in spine/recolor-shader.ts. */
-const ID = { base: [255, 0, 0], trim: [0, 255, 0], acc: [0, 0, 255], hair: [255, 255, 0], skin: [255, 0, 255], eye: [0, 255, 255] } as const;
 
 /** Which player colour a painted pixel follows, judged by its hue; leather, ink and gems keep their paint. */
 function channelOf(part: Part, sx: number, sy: number, r: number, g: number, b: number): keyof typeof ID | null {
@@ -214,30 +190,9 @@ async function maskOf(part: Part, c: Cut): Promise<Buffer> {
 
 async function buildItems(): Promise<void> {
   const cuts = await Promise.all(parts.map(cut));
-  const n = (v: number): number => Math.round(v * 100) / 100;
   for (const id of new Set(parts.map((p) => p.item))) {
-    const own = parts.map((_, i) => i).filter((i) => parts[i]!.item === id).sort((a, b) => cuts[b]!.height - cuts[a]!.height);
-    const at = new Map<number, P>();
-    let [x, y, row, width] = [PAD, PAD, 0, 0];
-    for (const i of own) {
-      const c = cuts[i]!;
-      if (x + c.width + PAD > 768) [x, y, row] = [PAD, y + row + PAD * 2, 0];
-      at.set(i, [x, y]);
-      x += c.width + PAD * 2;
-      width = Math.max(width, x - PAD);
-      row = Math.max(row, c.height);
-    }
-    const sheet = (bg: string, inputs: readonly Buffer[]) =>
-      sharp({ create: { width, height: y + row + PAD, channels: 4, background: bg } })
-        .composite(own.map((i, k) => ({ input: inputs[k]!, left: at.get(i)![0], top: at.get(i)![1] }))).png();
-    await sheet('#0000', own.map((i) => cuts[i]!.data)).toFile(`${OUT}/items/${id}@1.5x.png`);
-    await sheet('#000', await Promise.all(own.map((i) => maskOf(parts[i]!, cuts[i]!)))).toFile(`${OUT}/items/${id}_mask@1.5x.png`);
-    const layers = own.sort((a, b) => a - b).map((i) => {
-      const c = cuts[i]!;
-      // `z` is the place of the layer in the whole dressed hero, back to front.
-      return { z: i, src: [c.x, c.y, c.width / RES, c.height / RES].map(n), at: at.get(i)!.map((v) => n(v / RES)), skin: parts[i]!.skin };
-    });
-    writeFileSync(`${OUT}/items/${id}.json`, `{\n  "layers": [\n${layers.map((l) => `    ${JSON.stringify(l)}`).join(',\n')}\n  ]\n}\n`);
+    const own = parts.flatMap((part, z) => (part.item === id ? [{ part, z, cut: cuts[z]! }] : []));
+    await writeItem(`${OUT}/items`, id, await Promise.all(own.map(async ({ part, z, cut }) => ({ z, cut, skin: part.skin, mask: await maskOf(part, cut) }))));
   }
   writeFileSync(RIG, `// Generated by tools/asset-pipeline/src/build-knight-demo.ts: the skeleton every painted item is drawn for.
 import type { RigData } from '../skeleton.js';
