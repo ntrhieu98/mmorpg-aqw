@@ -240,7 +240,7 @@ export class SocialService<P extends SocialPlayer> {
     return online;
   }
 
-  /** Presence is keyed by lower-cased name, database names are case-sensitive. */
+  /** Presence is keyed by name and can be out of date, so the character has to match too. */
   private find(person: { characterId: string; name: string }): PlayerPresenceEntry | null {
     const found = this.deps.redis.findPlayerByName(person.name);
     return found?.characterId === person.characterId ? found : null;

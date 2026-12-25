@@ -292,6 +292,10 @@ export class InMemoryTransactionalRepository implements GameRepository {
       },
     };
 
+    // No await between this check and the insert, so two callers cannot both take a name
+    if ([...this.characters.values()].some((c) => c.name.toLowerCase() === name.toLowerCase())) {
+      throw new EconomyError('NAME_TAKEN', 'Character name is already taken');
+    }
     this.accounts.set(accountId, account);
     this.characters.set(characterId, character);
     this.charByAccount.set(accountId, characterId);
@@ -840,7 +844,19 @@ export class DrizzlePgRepository implements GameRepository {
       CREATE UNIQUE INDEX IF NOT EXISTS guilds_name_lower_uq ON guilds (lower(name));
       CREATE UNIQUE INDEX IF NOT EXISTS guilds_tag_upper_uq ON guilds (upper(tag));
       CREATE UNIQUE INDEX IF NOT EXISTS guild_members_character_uq ON guild_members (character_id);
-      CREATE INDEX IF NOT EXISTS characters_name_lower_idx ON characters (lower(name));
+      DROP INDEX IF EXISTS characters_name_lower_idx;
+      -- Older databases can hold names that differ only in case: the oldest account keeps the name, or the index below cannot be built
+      WITH ranked AS (
+        SELECT c.id, c.name AS old_name, row_number() OVER (PARTITION BY lower(c.name) ORDER BY a.created_at, c.id) AS position
+        FROM characters c JOIN accounts a ON a.id = c.account_id
+      ), renamed AS (
+        UPDATE characters c SET name = left(r.old_name, 15) || '_' || left(gen_random_uuid()::text, 8), updated_at = now()
+        FROM ranked r WHERE c.id = r.id AND r.position > 1
+        RETURNING c.id, r.old_name, c.name AS new_name
+      )
+      INSERT INTO economy_ledger (id, character_id, action, payload_json)
+      SELECT gen_random_uuid(), id, 'character_renamed', jsonb_build_object('oldName', old_name, 'newName', new_name) FROM renamed;
+      CREATE UNIQUE INDEX IF NOT EXISTS characters_name_lower_uq ON characters (lower(name));
       CREATE INDEX IF NOT EXISTS guilds_leader_idx ON guilds (leader_id);
       CREATE INDEX IF NOT EXISTS guild_invites_character_idx ON guild_invites (character_id);
       CREATE INDEX IF NOT EXISTS friendships_friend_idx ON friendships (friend_id);
