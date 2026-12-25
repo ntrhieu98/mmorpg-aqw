@@ -65,12 +65,12 @@ One universal rigged skeleton (`hero_base.skel` / `.json`) shared across Body Ty
 | Animation | Loop | Duration | Purpose / Mix Time (`0.12s` default) |
 |---|---:|---:|---|
 | `idle` | Yes | 1.6s | Breathing chest rise, gentle weapon sway, eye blink track |
-| `walk` | Yes | 0.72s | Smooth patrol stride inside hubs |
+| `walk` | Yes | 0.72s (not measured) | Smooth patrol stride inside hubs |
 | `run` | Yes | 0.52s | Crisp combat/exploration movement with leaning torso & trailing cape |
 | `auto_attack_1` | No | 0.42s (measured) | Snappy diagonal slash / bolt cast (mix-back `0.10s` to `idle`) |
 | `auto_attack_2` | No | 0.42s (measured) | Reverse follow-through combo swing (alternates with `_1`) |
 | `cast_spell` | No | 0.30s (measured) | Raised staff/hand channel with chest flare & anticipation frame |
-| `heavy_slam` | No | 0.68s | High anticipation jump/overhead cleave for Rank 5 / burst skills |
+| `heavy_slam` | No | 1.00s (not measured) | High anticipation jump/overhead cleave for Rank 5 / burst skills |
 | `dodge_back` | No | 0.36s | Quick crouched sidestep/lean + afterimage trigger |
 | `hit_react` | No | 0.28s | Additive track recoil + white hit-flash (never blocks movement) |
 | `death` | No | 0.85s | Dramatic knee-drop collapse + weapon drop |

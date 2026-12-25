@@ -49,7 +49,7 @@ export const characters = pgTable(
   },
   (table) => [
     index('characters_account_idx').on(table.accountId),
-    index('characters_name_lower_idx').on(sql`lower(${table.name})`),
+    uniqueIndex('characters_name_lower_uq').on(sql`lower(${table.name})`),
   ],
 );
 

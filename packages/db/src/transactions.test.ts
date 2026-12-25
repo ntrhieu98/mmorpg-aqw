@@ -6,7 +6,7 @@ import { DrizzlePgRepository, InMemoryTransactionalRepository, type GameReposito
 
 const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL;
 
-// Character names, usernames and emails are UNIQUE in PostgreSQL, so reruns on one database need fresh ones
+// Character names (in any case), usernames and emails are unique, so reruns on one database need fresh ones
 const runId = crypto.randomUUID().slice(0, 6);
 const unique = (label: string) => `${label}_${runId}`;
 
@@ -365,12 +365,17 @@ describe.each([
     await expect(repo.consumeItem(character.id, 'potion_crimson_tonic', -1)).rejects.toMatchObject({ code: 'INVALID_QUANTITY' });
   });
 
-  // The in-memory repository has no unique character names or emails
-  baseIt.runIf(enabled && backend === 'postgres')('says which name is taken instead of failing with a database error', async () => {
-    const name = unique('SameName');
+  it('keeps character names unique regardless of case', async () => {
+    const name = unique('CaseName');
     await repo.createGuestAccount(name);
-    await expect(repo.createGuestAccount(name)).rejects.toMatchObject({ code: 'NAME_TAKEN' });
 
+    for (const variant of [name, name.toUpperCase(), ` ${name.toLowerCase()} `]) {
+      await expect(repo.createGuestAccount(variant)).rejects.toMatchObject({ code: 'NAME_TAKEN' });
+    }
+  });
+
+  // The in-memory repository has no unique emails
+  baseIt.runIf(enabled && backend === 'postgres')('says which email is taken instead of failing with a database error', async () => {
     const email = `${unique('mail')}@example.com`;
     const [a, b] = [await repo.createGuestAccount(unique('MailA')), await repo.createGuestAccount(unique('MailB'))];
     await repo.upgradeGuestAccount(a.account.id, unique('user_a'), 'secret1', email);
@@ -520,5 +525,77 @@ describe.runIf(TEST_DATABASE_URL)('PostgreSQL schema upgrade', () => {
       await admin.query(`DROP SCHEMA ${schemaName} CASCADE`);
       await admin.end();
     }
+  });
+
+  /** Runs `test` on a schema as it was when names were unique only by exact case. Account ages are given as months. */
+  const withOldNames = async (
+    label: string,
+    rows: Array<{ id: string; month: number; name: string }>,
+    test: (repo: DrizzlePgRepository, admin: Pool, schemaName: string) => Promise<void>,
+  ) => {
+    const schemaName = `${label}_${runId}`;
+    const admin = new Pool({ connectionString: TEST_DATABASE_URL });
+    await admin.query(`CREATE SCHEMA ${schemaName}`);
+    const url = new URL(TEST_DATABASE_URL!);
+    url.searchParams.set('options', `-c search_path=${schemaName}`);
+    const repo = new DrizzlePgRepository(url.toString());
+    try {
+      await repo.ensureSchema();
+      await admin.query(`DROP INDEX IF EXISTS ${schemaName}.characters_name_lower_uq`);
+      await admin.query(`CREATE INDEX IF NOT EXISTS characters_name_lower_idx ON ${schemaName}.characters (lower(name))`);
+      for (const { id, month, name } of rows) {
+        await admin.query(`INSERT INTO ${schemaName}.accounts (id, created_at) VALUES ($1, $2)`, [id, new Date(Date.UTC(2024, month))]);
+        await admin.query(`INSERT INTO ${schemaName}.characters (id, account_id, name) VALUES ($1, $1, $2)`, [id, name]);
+      }
+      await test(repo, admin, schemaName);
+    } finally {
+      await repo.close();
+      await admin.query(`DROP SCHEMA ${schemaName} CASCADE`);
+      await admin.end();
+    }
+  };
+
+  const [ID_1, ID_2, ID_3] = ['1', '2', '3'].map((d) => `${d.repeat(8)}-0000-4000-8000-000000000000`) as [string, string, string];
+  const namesById = async (admin: Pool, schemaName: string) =>
+    (await admin.query(`SELECT name FROM ${schemaName}.characters ORDER BY id`)).rows.map((r) => r.name);
+
+  baseIt('renames names that differ only in case, keeps the oldest account’s, and records each rename once', async () => {
+    const rows = [
+      { id: ID_1, month: 1, name: 'AETHELRIC STORMWARD' },
+      { id: ID_2, month: 0, name: 'Aethelric Stormward' },
+      { id: ID_3, month: 2, name: 'aethelric stormward' },
+    ];
+    await withOldNames('name_case', rows, async (repo, admin, schemaName) => {
+      await repo.ensureSchema();
+      await repo.ensureSchema();
+
+      const names = await namesById(admin, schemaName);
+      expect(names).toEqual([
+        expect.stringMatching(/^AETHELRIC STORM_[0-9a-f]{8}$/),
+        'Aethelric Stormward',
+        expect.stringMatching(/^aethelric storm_[0-9a-f]{8}$/),
+      ]);
+      const ledger = await admin.query(`SELECT character_id, action, payload_json FROM ${schemaName}.economy_ledger ORDER BY character_id`);
+      expect(ledger.rows).toEqual([
+        { character_id: ID_1, action: 'character_renamed', payload_json: { oldName: 'AETHELRIC STORMWARD', newName: names[0] } },
+        { character_id: ID_3, action: 'character_renamed', payload_json: { oldName: 'aethelric stormward', newName: names[2] } },
+      ]);
+      const indexes = await admin.query(`SELECT indexname FROM pg_indexes WHERE schemaname = $1 AND indexname LIKE 'characters_name_lower%'`, [schemaName]);
+      expect(indexes.rows).toEqual([{ indexname: 'characters_name_lower_uq' }]);
+      await expect(repo.createGuestAccount('AeThElRiC StOrMwArD')).rejects.toMatchObject({ code: 'NAME_TAKEN' });
+    });
+  });
+
+  baseIt('leaves a name alone that looks like a replacement name', async () => {
+    const rows = [
+      { id: ID_1, month: 0, name: 'Rowan' },
+      { id: ID_2, month: 1, name: 'ROWAN' },
+      { id: ID_3, month: 2, name: 'rowan_22222222' },
+    ];
+    await withOldNames('name_clash', rows, async (repo, admin, schemaName) => {
+      await repo.ensureSchema();
+
+      expect(await namesById(admin, schemaName)).toEqual(['Rowan', expect.stringMatching(/^ROWAN_[0-9a-f]{8}$/), 'rowan_22222222']);
+    });
   });
 });

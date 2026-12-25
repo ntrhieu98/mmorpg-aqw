@@ -590,6 +590,12 @@ describe('room options chosen by the client', () => {
     const listed = (key: string) => game.redis.listRooms().find((r) => r.instanceKey === key);
     expect(listed('citadel-hub-300')?.isPrivate).toBe(false);
     expect(listed('citadel-hub-4300')?.isPrivate).toBe(true);
+
+    const metrics = await (await fetch(`http://127.0.0.1:${game.port}/metrics`)).json();
+    const shown = metrics.rooms.map((r: { instanceKey: string }) => r.instanceKey);
+    expect(shown).toContain('citadel-hub-300');
+    expect(shown).not.toContain('citadel-hub-4300');
+    expect(metrics.activeRooms).toBe(game.redis.listRooms().length);
     for (const s of [pub, priv, second]) await s.room.leave();
   });
 
@@ -668,6 +674,7 @@ describe('internal errors', () => {
     expect((await post('/api/auth/upgrade', taken, (await guest()).token)).status).toBe(200);
 
     expect((await post('/api/auth/guest', '{not json')).status).toBe(400);
+    expect((await post('/api/auth/guest', { characterName: 'System' })).status).toBe(400);
     expect((await post('/api/auth/login', { username: 'x' })).status).toBe(400);
     expect((await post('/api/auth/login', { ...taken, password: 'wrong' })).status).toBe(401);
     expect((await post('/api/auth/upgrade', taken, (await guest()).token)).status).toBe(409);
@@ -723,6 +730,24 @@ describe('internal errors', () => {
   });
 });
 
+describe('room lookup without signing in', () => {
+  it('does not tell where a player is', async () => {
+    const { token, character } = await game.auth.createGuest('Hidden Hero');
+    const s = await join(token, 1500, { mapId: WOODS, instanceKey: `${WOODS}-1500` });
+
+    const res = await fetch(`http://127.0.0.1:${game.port}/api/rooms/resolve`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ gotoPlayer: character.name }),
+    });
+
+    // The unknown field is ignored, so this is the answer to an empty request
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ mapId: 'citadel-hub', isPrivate: false });
+    await s.room.leave();
+  });
+});
+
 describe('monster kills', () => {
   it('still rewards everyone else when one gold payment fails on a damage-over-time kill', async () => {
     const unhandled = vi.fn();
@@ -751,6 +776,28 @@ describe('monster kills', () => {
     expect((await load(b.id)).gold).toBeGreaterThan(goldBefore);
     expect(logged).toHaveBeenCalledWith('kill_gold_failed', expect.objectContaining({ characterId: a.id }));
     for (const s of sessions) await s.room.leave();
+  });
+
+  it('ignores quest ids that are built-in object keys, also ones already saved', async () => {
+    const roomNumber = roomSeq++;
+    const map = { mapId: WOODS, instanceKey: `${WOODS}-${roomNumber}` };
+    const [a, b] = [await guest(), await guest()];
+    await game.repo.saveCharacterProgress(a.id, { quests: { constructor: { status: 'active', progress: {}, completedCount: 0 } } as unknown as CharacterSnapshot['quests'] });
+    const [sa, sb] = [await join(a.token, roomNumber, map), await join(b.token, roomNumber, map)];
+
+    for (const questId of ['constructor', '__proto__', QUEST]) sb.intent({ type: 'quest_accept', questId });
+    await vi.waitFor(() => expect(Object.hasOwn(sb.last('private_sync').quests, QUEST)).toBe(true));
+    expect(Object.keys(sb.last('private_sync').quests)).toEqual([QUEST]);
+
+    const room = matchMaker.getLocalRoomById(sa.room.roomId) as any;
+    const monster = [...room.monsterRuntimes.values()].find((m: any) => m.cellId === 'Enter');
+    // The player with the broken quest comes first, so an error there would skip the other one
+    for (const s of [sa, sb]) monster.threatTable.set(s.room.sessionId, 10);
+    await room.handleMonsterDeath(monster, Date.now());
+
+    await vi.waitFor(() => expect(sb.last('private_sync').quests[QUEST].progress.test_slime).toBe(1));
+    expect(sa.last('private_sync').xp).toBeGreaterThan(0);
+    for (const s of [sa, sb]) await s.room.leave();
   });
 
   /** Puts `count` players in a fresh room and lets them kill one monster together. */
@@ -905,6 +952,313 @@ describe('player attacks', () => {
     expect(plain).toBeGreaterThan(0);
     expect(await healedAt(2)).toBeGreaterThan(plain * 1.8);
     await s.room.leave();
+  });
+
+  describe('target picking', () => {
+    /** The duel with a second monster that comes later in the map but stands closer. */
+    async function crowded() {
+      const d = await duel();
+      const near = [...d.room.monsterRuntimes.values()].find((m: any) => m.cellId === 'Lair');
+      near.cellId = 'Enter';
+      near.schema.x = d.player.schema.x + 20;
+      near.schema.y = d.player.schema.y;
+      d.player.schema.targetId = '';
+      d.player.schema.vitals.mp = 100;
+      const swings = vi.spyOn(d.room, 'executeSkill');
+      return { ...d, near, swings };
+    }
+
+    it.each([1, 2])('slot %i takes the nearest monster when none is selected', async (slot) => {
+      const { s, near, player, swings } = await crowded();
+      s.intent({ type: 'cast_skill', slot });
+      await vi.waitFor(() => expect(swings).toHaveBeenCalled());
+      expect(player.schema.targetId).toBe(near.id);
+      await s.room.leave();
+    });
+
+    it('keeps a selected monster that stands farther', async () => {
+      const { s, monster, player, swings } = await crowded();
+      player.schema.targetId = monster.id;
+      s.intent({ type: 'cast_skill', slot: 1 });
+      await vi.waitFor(() => expect(swings).toHaveBeenCalled());
+      expect(player.schema.targetId).toBe(monster.id);
+      await s.room.leave();
+    });
+  });
+
+  describe('auto-attack loop', () => {
+    /** Long enough for several room ticks. */
+    const someTicks = () => new Promise((r) => setTimeout(r, 300));
+
+    /** A duel in which one request has already caused the first swing. */
+    async function fighting() {
+      const d = await duel();
+      const swings = vi.spyOn(d.room, 'executeSkill');
+      const makeReady = () => d.player.skillCooldowns.set(1, 0);
+      d.s.intent({ type: 'cast_skill', slot: 1 });
+      await vi.waitFor(() => expect(swings).toHaveBeenCalledTimes(1));
+      return { ...d, swings, makeReady };
+    }
+
+    it('keeps swinging after one request, never before the cooldown ends', async () => {
+      const { s, player, swings } = await fighting();
+      for (const count of [2, 3]) {
+        const readyAt = player.skillCooldowns.get(1);
+        await vi.waitFor(() => expect(swings).toHaveBeenCalledTimes(count), { timeout: 5000, interval: 20 });
+        expect(swings.mock.calls[count - 1]![4]).toBeGreaterThanOrEqual(readyAt);
+      }
+      await s.room.leave();
+    }, 15_000);
+
+    it('starts from a request made during the cooldown', async () => {
+      const { s, room, player } = await duel();
+      const swings = vi.spyOn(room, 'executeSkill');
+      const readyAt = Date.now() + 400;
+      player.skillCooldowns.set(1, readyAt);
+      s.intent({ type: 'cast_skill', slot: 1 });
+      await vi.waitFor(() => expect(swings).toHaveBeenCalledTimes(1), { timeout: 3000 });
+      expect(swings.mock.calls[0]![4]).toBeGreaterThanOrEqual(readyAt);
+      await s.room.leave();
+    });
+
+    /** A duel in which one request has made the hero run to a distant monster. */
+    async function running() {
+      const d = await duel();
+      const swings = vi.spyOn(d.room, 'executeSkill');
+      const makeReady = () => d.player.skillCooldowns.set(1, 0);
+      const startX = d.monster.schema.x - 700;
+      d.player.schema.x = startX;
+      d.s.intent({ type: 'cast_skill', slot: 1 });
+      await vi.waitFor(() => expect(d.player.schema.x).toBeGreaterThan(startX));
+      return { ...d, swings, makeReady };
+    }
+
+    type Fight = Awaited<ReturnType<typeof fighting>>;
+    const stops: [string, (f: Fight) => Promise<unknown>][] = [
+      ['the target dies, also after it respawns', async ({ room, monster }) => {
+        await room.handleMonsterDeath(monster, Date.now());
+        await someTicks();
+        monster.respawnAt = 0;
+        await vi.waitFor(() => expect(monster.schema.dead).toBe(false));
+      }],
+      ['the target is cleared', async ({ s, player }) => {
+        s.intent({ type: 'select_target', targetId: null });
+        await vi.waitFor(() => expect(player.schema.targetId).toBe(''));
+      }],
+      ['another target is selected', async ({ s, room, monster, player }) => {
+        room.monsterRuntimes.set('other', { ...monster, id: 'other' });
+        s.intent({ type: 'select_target', targetId: 'other' });
+        await vi.waitFor(() => expect(player.schema.targetId).toBe('other'));
+      }],
+      ['the player moves by hand', async ({ s, player }) => {
+        const { x, y } = player.schema;
+        s.intent({ type: 'move_to', x: x - 10, y });
+        await vi.waitFor(() => expect(player.schema.x).toBe(x - 10));
+      }],
+      ['the player leaves the cell', async ({ room, monster, player }) => {
+        room.handleCellExit(player, 'to_Camp', Date.now());
+        expect(player.schema.cellId).toBe('Camp');
+        // At once, or choosing the old target again before the next tick would keep the loop
+        expect(player.autoAttackTargetId).toBe('');
+        // Near enough by coordinates, so only the cell change can stop the loop
+        player.schema.x = monster.schema.x - 60;
+        player.schema.y = monster.schema.y;
+      }],
+      ['the player dies, also after coming back', async ({ monster, player }) => {
+        player.schema.vitals.dead = true;
+        player.respawnAt = Date.now() + 200;
+        await vi.waitFor(() => expect(player.schema.vitals.dead).toBe(false));
+        expect(player.moveTarget).toBeNull();
+        player.schema.x = monster.schema.x - 60;
+        player.schema.y = monster.schema.y;
+      }],
+    ];
+    it.each([['swinging', fighting], ['running', running]].flatMap(([state, start]) =>
+      stops.map(([when, stop]) => [state, when, start, stop] as [string, string, () => Promise<Fight>, (f: Fight) => Promise<unknown>]),
+    ))('stops %s when %s', async (_state, _when, start, stop) => {
+      const fight = await start();
+      await stop(fight);
+      await someTicks();
+      fight.swings.mockClear();
+      fight.makeReady();
+      const { x } = fight.player.schema;
+      await someTicks();
+      expect(fight.player.schema.x).toBe(x);
+      expect(fight.swings).not.toHaveBeenCalled();
+      await fight.s.room.leave();
+    });
+
+    it('waits without errors while stunned, then goes on', async () => {
+      const { s, player, swings, makeReady } = await fighting();
+      player.auras.set('stun', { key: 'stun', id: 'stun', name: 'Stun', kind: 'STUN', stacks: 1, expiresAt: Date.now() + 60_000 });
+      makeReady();
+      await someTicks();
+      expect(swings).toHaveBeenCalledTimes(1);
+      expect(s.last('action_error')).toBeUndefined();
+
+      player.auras.delete('stun');
+      await vi.waitFor(() => expect(swings).toHaveBeenCalledTimes(2));
+      await s.room.leave();
+    });
+
+    const stun = (player: any) =>
+      player.auras.set('stun', { key: 'stun', id: 'stun', name: 'Stun', kind: 'STUN', stacks: 1, expiresAt: Date.now() + 60_000 });
+    /** Expired rather than deleted, as it ends in play. */
+    const endStun = (player: any) => {
+      player.auras.get('stun').expiresAt = 0;
+    };
+
+    it('stops a run while stunned, then runs on and hits', async () => {
+      const { s, monster, player, swings } = await running();
+      vi.spyOn(Math, 'random').mockReturnValue(0.5);
+      stun(player);
+      const { x } = player.schema;
+      await someTicks();
+      expect(player.schema.x).toBe(x);
+      expect(player.schema.anim).not.toBe('run');
+      expect(player.autoAttackTargetId).toBe(monster.id);
+      expect(swings).not.toHaveBeenCalled();
+
+      endStun(player);
+      await vi.waitFor(() => expect(monster.schema.hp).toBeLessThan(monster.schema.maxHp), { timeout: 5000 });
+      expect(player.schema.x).toBeGreaterThan(x);
+      await s.room.leave();
+    });
+
+    it('stops a move by hand while stunned', async () => {
+      const { s, player } = await duel();
+      const startX = player.schema.x;
+      s.intent({ type: 'move_to', x: startX - 600, y: player.schema.y });
+      await vi.waitFor(() => expect(player.schema.x).toBeLessThan(startX));
+      stun(player);
+      const { x } = player.schema;
+      await someTicks();
+      expect(player.schema.x).toBe(x);
+      expect(player.schema.anim).not.toBe('run');
+      expect(player.moveTarget).toBeNull();
+      await s.room.leave();
+    });
+
+    it('ignores a click while stunned and keeps the loop', async () => {
+      const { s, monster, player, swings, makeReady } = await fighting();
+      stun(player);
+      const { x, y, facing } = player.schema;
+      s.intent({ type: 'move_to', x: x - 300, y });
+      await someTicks();
+      expect(player.schema).toMatchObject({ x, y, facing });
+      expect(player.schema.anim).not.toBe('run');
+      expect(player.autoAttackTargetId).toBe(monster.id);
+      expect(s.last('action_error')).toBeUndefined();
+
+      endStun(player);
+      makeReady();
+      await vi.waitFor(() => expect(swings).toHaveBeenCalledTimes(2));
+      await s.room.leave();
+    });
+
+    it('keeps a stunned or dead player in the cell', async () => {
+      const { s, player } = await fighting();
+      const { cellId } = player.schema;
+      const leave = () => s.intent({ type: 'cell_exit', exitId: 'to_Camp' });
+      stun(player);
+      leave();
+      await someTicks();
+      expect(player.schema.cellId).toBe(cellId);
+
+      endStun(player);
+      player.respawnAt = Infinity;
+      player.schema.vitals.dead = true;
+      leave();
+      await someTicks();
+      expect(player.schema.cellId).toBe(cellId);
+
+      player.schema.vitals.dead = false;
+      leave();
+      await vi.waitFor(() => expect(player.schema.cellId).toBe('Camp'));
+      await s.room.leave();
+    });
+
+    const reach = (d: { player: any; monster: any }) => Math.hypot(d.monster.schema.x - d.player.schema.x, d.monster.schema.y - d.player.schema.y);
+
+    it.each(['vanguard', 'arcanist'])('runs a distant %s into its own range, then attacks', async (classId) => {
+      const { s, room, monster, player } = await duel();
+      const swings = vi.spyOn(room, 'executeSkill');
+      const { range } = CLASSES[classId]!.skills.find((skill) => skill.slot === 1)!;
+      player.snapshot.activeClassId = classId;
+      player.schema.x = monster.schema.x - 700;
+      player.schema.facing = -1;
+      s.intent({ type: 'cast_skill', slot: 1 });
+
+      await vi.waitFor(() => expect(swings).toHaveBeenCalled(), { timeout: 5000 });
+      expect(reach({ player, monster })).toBeLessThanOrEqual(range);
+      // One tick of running is 29 px, or a little more when the room is late
+      expect(reach({ player, monster })).toBeGreaterThan(range - 90);
+      expect(player.schema.facing).toBe(1);
+      const { x } = player.schema;
+      await someTicks();
+      expect(player.schema.x).toBe(x);
+      expect(s.last('action_error')).toBeUndefined();
+      await s.room.leave();
+    });
+
+    it('stays on the floor when the target stands beyond it', async () => {
+      const { s, room, monster, player } = await duel();
+      const swings = vi.spyOn(room, 'executeSkill');
+      const floorEnd = Math.max(...WORLD_MAPS[WOODS]!.cells.Enter!.walkmesh.map(([, y]) => y));
+      monster.schema.y = floorEnd + 180;
+      player.schema.x = monster.schema.x - 500;
+      s.intent({ type: 'cast_skill', slot: 1 });
+      await vi.waitFor(() => expect(swings).toHaveBeenCalled(), { timeout: 5000 });
+      expect(player.schema.y).toBeLessThanOrEqual(floorEnd);
+      expect(s.last('action_error')).toBeUndefined();
+      await s.room.leave();
+    });
+
+    it('reports a target that cannot be reached once and stays in place', async () => {
+      const { s, monster, player } = await duel();
+      monster.schema.y += 2000;
+      const { x, y } = player.schema;
+      s.intent({ type: 'cast_skill', slot: 1 });
+      await vi.waitFor(() => expect(s.last('action_error')?.code).toBe('OUT_OF_RANGE'));
+      await someTicks();
+      expect(s.messages.filter((m) => m.type === 'action_error')).toHaveLength(1);
+      expect(player.schema).toMatchObject({ x, y });
+      await s.room.leave();
+    });
+
+    it('does not run for the other skills', async () => {
+      const { s, monster, player } = await duel();
+      const x = monster.schema.x - 700;
+      player.schema.x = x;
+      player.schema.vitals.mp = 100;
+      s.intent({ type: 'cast_skill', slot: 2 });
+      await vi.waitFor(() => expect(s.last('action_error')?.code).toBe('OUT_OF_RANGE'));
+      await someTicks();
+      expect(player.schema.x).toBe(x);
+      await s.room.leave();
+    });
+
+    it('goes on through other skills, which leave its timer alone', async () => {
+      const { s, player, swings, makeReady } = await fighting();
+      const readyAt = player.skillCooldowns.get(1);
+      player.schema.vitals.mp = 100;
+      s.intent({ type: 'cast_skill', slot: 2 });
+      await vi.waitFor(() => expect(swings).toHaveBeenCalledTimes(2));
+      expect(player.skillCooldowns.get(1)).toBe(readyAt);
+      makeReady();
+      await vi.waitFor(() => expect(swings).toHaveBeenCalledTimes(3));
+      await s.room.leave();
+    });
+
+    it('logs a failed swing and swings again', async () => {
+      const { s, swings, makeReady } = await fighting();
+      const logged = vi.spyOn(logger, 'error');
+      swings.mockRejectedValueOnce(new Error('swing broke'));
+      makeReady();
+      await vi.waitFor(() => expect(swings.mock.calls.length).toBeGreaterThanOrEqual(3));
+      expect(logged).toHaveBeenCalledWith('auto_attack_failed', expect.objectContaining({ error: expect.anything() }));
+      await s.room.leave();
+    });
   });
 });
 
@@ -1155,7 +1509,7 @@ describe('friends and guilds', () => {
     const [sb, sm, so] = [await enter(boss), await enter(mate), await enter(other)];
     const guildId = await foundGuild(sb, boss, 'KICK');
     await recruit(sb, sm, mate, guildId);
-    expect(chats(sb, 'system')).toContain(`${mate.name} joined the guild.`);
+    await vi.waitFor(() => expect(chats(sb, 'system')).toContain(`${mate.name} joined the guild.`));
 
     sm.intent({ type: 'guild_invite', targetName: other.name });
     await refused(sm, 'GUILD_FORBIDDEN');

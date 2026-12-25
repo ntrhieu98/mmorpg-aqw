@@ -113,12 +113,11 @@ function assertValidCost(goldCost: number): void {
 
 const byName = <T extends { name: string }>(list: T[]) => list.sort((a, b) => a.name.localeCompare(b.name));
 
-/** Exact name first; a case-insensitive match counts only when there is exactly one. */
+/** Character names are unique regardless of case, so at most one matches. */
 function pickByName<T extends { name: string }>(candidates: T[], name: string): T {
-  const exact = candidates.filter((c) => c.name === name);
-  const pool = exact.length > 0 ? exact : candidates.filter((c) => c.name.toLowerCase() === name.toLowerCase());
-  if (pool.length !== 1) throw noPlayer();
-  return pool[0]!;
+  const found = candidates.find((c) => c.name.toLowerCase() === name.toLowerCase());
+  if (!found) throw noPlayer();
+  return found;
 }
 
 interface MemoryGuild {
@@ -481,11 +480,9 @@ export class PgSocial implements SocialRepository {
   }
 
   private async findByName(tx: Tx, name: string): Promise<string> {
-    const rows = await tx
-      .select({ id: characters.id, name: characters.name })
-      .from(characters)
-      .where(sql`lower(${characters.name}) = lower(${name})`);
-    return pickByName(rows, name).id;
+    const [row] = await tx.select({ id: characters.id }).from(characters).where(sql`lower(${characters.name}) = lower(${name})`);
+    if (!row) throw noPlayer();
+    return row.id;
   }
 
   private async membership(tx: Tx, characterId: string) {
