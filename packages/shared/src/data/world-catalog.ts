@@ -4,9 +4,14 @@ import type { AuraStatModifiers, StatModelId } from '../combat/stats.js';
 import type { AuraKind, AuraStackMode, ManaModelId } from '../combat/engine.js';
 import type { CellDef } from '../schemas/map.js';
 
-export { CLASSES } from './classes.js';
-export { ECONOMY_ITEMS, MERGE_RECIPES } from './items.js';
-export { FACTIONS, MONSTERS, QUESTS, WORLD_MAPS } from './world.js';
+import { CLASSES } from './classes.js';
+import { ECONOMY_ITEMS, MERGE_RECIPES } from './items.js';
+import { FACTIONS, MONSTERS, QUESTS, WORLD_MAPS } from './world.js';
+
+// Players send these ids. Without this, an id such as "constructor" finds a built-in of every object instead of nothing.
+for (const table of [CLASSES, ECONOMY_ITEMS, MERGE_RECIPES, FACTIONS, MONSTERS, QUESTS, WORLD_MAPS]) Object.setPrototypeOf(table, null);
+
+export { CLASSES, ECONOMY_ITEMS, FACTIONS, MERGE_RECIPES, MONSTERS, QUESTS, WORLD_MAPS };
 
 export interface SkillDef {
   slot: 1 | 2 | 3 | 4 | 5;

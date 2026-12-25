@@ -590,6 +590,12 @@ describe('room options chosen by the client', () => {
     const listed = (key: string) => game.redis.listRooms().find((r) => r.instanceKey === key);
     expect(listed('citadel-hub-300')?.isPrivate).toBe(false);
     expect(listed('citadel-hub-4300')?.isPrivate).toBe(true);
+
+    const metrics = await (await fetch(`http://127.0.0.1:${game.port}/metrics`)).json();
+    const shown = metrics.rooms.map((r: { instanceKey: string }) => r.instanceKey);
+    expect(shown).toContain('citadel-hub-300');
+    expect(shown).not.toContain('citadel-hub-4300');
+    expect(metrics.activeRooms).toBe(game.redis.listRooms().length);
     for (const s of [pub, priv, second]) await s.room.leave();
   });
 
@@ -668,6 +674,7 @@ describe('internal errors', () => {
     expect((await post('/api/auth/upgrade', taken, (await guest()).token)).status).toBe(200);
 
     expect((await post('/api/auth/guest', '{not json')).status).toBe(400);
+    expect((await post('/api/auth/guest', { characterName: 'System' })).status).toBe(400);
     expect((await post('/api/auth/login', { username: 'x' })).status).toBe(400);
     expect((await post('/api/auth/login', { ...taken, password: 'wrong' })).status).toBe(401);
     expect((await post('/api/auth/upgrade', taken, (await guest()).token)).status).toBe(409);
@@ -723,6 +730,24 @@ describe('internal errors', () => {
   });
 });
 
+describe('room lookup without signing in', () => {
+  it('does not tell where a player is', async () => {
+    const { token, character } = await game.auth.createGuest('Hidden Hero');
+    const s = await join(token, 1500, { mapId: WOODS, instanceKey: `${WOODS}-1500` });
+
+    const res = await fetch(`http://127.0.0.1:${game.port}/api/rooms/resolve`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ gotoPlayer: character.name }),
+    });
+
+    // The unknown field is ignored, so this is the answer to an empty request
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ mapId: 'citadel-hub', isPrivate: false });
+    await s.room.leave();
+  });
+});
+
 describe('monster kills', () => {
   it('still rewards everyone else when one gold payment fails on a damage-over-time kill', async () => {
     const unhandled = vi.fn();
@@ -751,6 +776,28 @@ describe('monster kills', () => {
     expect((await load(b.id)).gold).toBeGreaterThan(goldBefore);
     expect(logged).toHaveBeenCalledWith('kill_gold_failed', expect.objectContaining({ characterId: a.id }));
     for (const s of sessions) await s.room.leave();
+  });
+
+  it('ignores quest ids that are built-in object keys, also ones already saved', async () => {
+    const roomNumber = roomSeq++;
+    const map = { mapId: WOODS, instanceKey: `${WOODS}-${roomNumber}` };
+    const [a, b] = [await guest(), await guest()];
+    await game.repo.saveCharacterProgress(a.id, { quests: { constructor: { status: 'active', progress: {}, completedCount: 0 } } as unknown as CharacterSnapshot['quests'] });
+    const [sa, sb] = [await join(a.token, roomNumber, map), await join(b.token, roomNumber, map)];
+
+    for (const questId of ['constructor', '__proto__', QUEST]) sb.intent({ type: 'quest_accept', questId });
+    await vi.waitFor(() => expect(Object.hasOwn(sb.last('private_sync').quests, QUEST)).toBe(true));
+    expect(Object.keys(sb.last('private_sync').quests)).toEqual([QUEST]);
+
+    const room = matchMaker.getLocalRoomById(sa.room.roomId) as any;
+    const monster = [...room.monsterRuntimes.values()].find((m: any) => m.cellId === 'Enter');
+    // The player with the broken quest comes first, so an error there would skip the other one
+    for (const s of [sa, sb]) monster.threatTable.set(s.room.sessionId, 10);
+    await room.handleMonsterDeath(monster, Date.now());
+
+    await vi.waitFor(() => expect(sb.last('private_sync').quests[QUEST].progress.test_slime).toBe(1));
+    expect(sa.last('private_sync').xp).toBeGreaterThan(0);
+    for (const s of [sa, sb]) await s.room.leave();
   });
 
   /** Puts `count` players in a fresh room and lets them kill one monster together. */
@@ -1155,7 +1202,7 @@ describe('friends and guilds', () => {
     const [sb, sm, so] = [await enter(boss), await enter(mate), await enter(other)];
     const guildId = await foundGuild(sb, boss, 'KICK');
     await recruit(sb, sm, mate, guildId);
-    expect(chats(sb, 'system')).toContain(`${mate.name} joined the guild.`);
+    await vi.waitFor(() => expect(chats(sb, 'system')).toContain(`${mate.name} joined the guild.`));
 
     sm.intent({ type: 'guild_invite', targetName: other.name });
     await refused(sm, 'GUILD_FORBIDDEN');
