@@ -17,6 +17,7 @@ import {
   canSwitchClass,
   clamp,
   clampMana,
+  clampPointToWalkmesh,
   collectAuraModifiers,
   computeDerivedStats,
   questTurnInNpcId,
@@ -125,7 +126,10 @@ interface PlayerRuntime {
   auras: Map<string, ActiveAura>;
   skillCooldowns: Map<number, number>;
   gcdUntil: number;
-  autoAttackReadyAt: number;
+  /** Keeps swinging slot 1 at the current target while it lives and is in range. */
+  autoAttacking: boolean;
+  /** Skill waiting for the hero to walk into range of the target. */
+  pendingSkill: SkillDef | null;
   inCombatUntil: number;
   respawnAt: number;
   perkIcds: Map<ForgePerkId, number>;
@@ -197,20 +201,6 @@ const SOLO_SLAM_DAMAGE_MULT = 7;
 let globalDeps: ZoneRoomDeps | null = null;
 export function configureZoneRoomDeps(deps: ZoneRoomDeps): void {
   globalDeps = deps;
-}
-
-function getWalkBounds(cell: WorldMapCellDef): { minX: number; maxX: number; minY: number; maxY: number } {
-  let minX = Infinity;
-  let maxX = -Infinity;
-  let minY = Infinity;
-  let maxY = -Infinity;
-  for (const [wx, wy] of cell.walkmesh) {
-    if (wx < minX) minX = wx;
-    if (wx > maxX) maxX = wx;
-    if (wy < minY) minY = wy;
-    if (wy > maxY) maxY = wy;
-  }
-  return { minX, maxX, minY, maxY };
 }
 
 function toItemSpec(itemId: string): ItemSpec | null {
@@ -446,9 +436,7 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
     const slotIdx = this.playerRuntimes.size;
     const spreadX = slotIdx === 0 ? 0 : ((slotIdx % 2 === 1 ? -1 : 1) * (104 + Math.floor((slotIdx - 1) / 2) * 44));
     const spreadY = slotIdx === 0 ? 0 : ((slotIdx % 3) - 1) * 18;
-    const bounds = getWalkBounds(cellDef);
-    const spawnX = clamp(pad.x + spreadX, bounds.minX, bounds.maxX);
-    const spawnY = clamp(pad.y + spreadY, bounds.minY, bounds.maxY);
+    const { x: spawnX, y: spawnY } = clampPointToWalkmesh(pad.x + spreadX, pad.y + spreadY, cellDef.walkmesh);
 
     const activeClass = CLASSES[snapshot.activeClassId] ?? CLASSES.vanguard!;
     const classData = snapshot.classes[activeClass.id] ?? { classPoints: 0, unlocked: true };
@@ -510,7 +498,8 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
       auras: new Map(),
       skillCooldowns: new Map(),
       gcdUntil: 0,
-      autoAttackReadyAt: 0,
+      autoAttacking: false,
+      pendingSkill: null,
       inCombatUntil: 0,
       respawnAt: 0,
       perkIcds: new Map(),
@@ -1003,9 +992,8 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
     if (rt.schema.vitals.dead) return;
     const cell = this.mapDef.cells[rt.schema.cellId];
     if (!cell) return;
-    const bounds = getWalkBounds(cell);
-    const tx = clamp(x, bounds.minX, bounds.maxX);
-    const ty = clamp(y, bounds.minY, bounds.maxY);
+    const { x: tx, y: ty } = clampPointToWalkmesh(x, y, cell.walkmesh);
+    rt.pendingSkill = null;
     rt.moveTarget = { x: tx, y: ty };
     if (Math.abs(tx - rt.schema.x) > 4) {
       rt.schema.facing = tx >= rt.schema.x ? 1 : -1;
@@ -1013,7 +1001,14 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
     rt.schema.anim = 'run';
   }
 
+  private stopAttacking(rt: PlayerRuntime): void {
+    rt.autoAttacking = false;
+    if (rt.pendingSkill) rt.moveTarget = null;
+    rt.pendingSkill = null;
+  }
+
   private handleSelectTarget(rt: PlayerRuntime, targetId: string | null): void {
+    if (targetId !== rt.schema.targetId) this.stopAttacking(rt);
     if (!targetId) {
       rt.schema.targetId = '';
       return;
@@ -1254,10 +1249,15 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
 
       const dist = Math.hypot(primary.schema.x - rt.schema.x, primary.schema.y - rt.schema.y);
       if (dist > skill.range + 45) {
-        // Auto-step slightly or reject out-of-range
-        rt.client.send('action_error', { code: 'OUT_OF_RANGE', message: 'Target out of range.' });
+        this.handleMoveTo(rt, primary.schema.x, primary.schema.y);
+        rt.pendingSkill = skill;
         return;
       }
+      if (rt.pendingSkill) {
+        rt.pendingSkill = null;
+        rt.moveTarget = null;
+      }
+      rt.autoAttacking = true;
 
       rt.schema.facing = primary.schema.x >= rt.schema.x ? 1 : -1;
       targets.push(primary);
@@ -1279,7 +1279,6 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
       const classDef = CLASSES[rt.snapshot.activeClassId] ?? CLASSES.vanguard!;
       const autoCd = effectiveCooldownMs(classDef.baseAutoMs, rt.derived.haste);
       rt.skillCooldowns.set(1, now + autoCd);
-      rt.autoAttackReadyAt = now + autoCd;
     } else {
       rt.gcdUntil = now + effectiveGcdMs(rt.derived.haste);
       rt.skillCooldowns.set(skill.slot, now + effectiveCooldownMs(skill.cooldownMs, rt.derived.haste));
@@ -1854,6 +1853,7 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
     rt.schema.y = pad.y;
     rt.schema.facing = pad.facing;
     rt.schema.targetId = '';
+    this.stopAttacking(rt);
     rt.moveTarget = null;
     this.attachPlayerToCellAoI(rt, nextCell.id);
     this.updateDirectoryAndPresence(rt);
@@ -2124,6 +2124,33 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
    * Movement, Aura pruning, DoT/HoT ticks (non-crit DoT invariant), Auto-Attacks,
    * Monster AI with Taunt override, 3-Phase Raid Boss Telegraphs, and Respawns.
    */
+  /** Casts the skill the hero was walking to use, otherwise repeats the auto-attack when it is ready. */
+  private continueAttack(rt: PlayerRuntime, now: number): void {
+    if (!rt.autoAttacking && !rt.pendingSkill) return;
+    const target = this.monsterRuntimes.get(rt.schema.targetId);
+    if (!target || target.schema.dead || target.cellId !== rt.schema.cellId) {
+      this.stopAttacking(rt);
+      return;
+    }
+    const cls = CLASSES[rt.snapshot.activeClassId] ?? CLASSES.vanguard!;
+    const skill = rt.pendingSkill ?? cls.skills.find((s) => s.slot === 1)!;
+    // The player is walking somewhere on purpose, such as out of a boss telegraph
+    if (!rt.pendingSkill && rt.moveTarget) return;
+    if (Math.hypot(target.schema.x - rt.schema.x, target.schema.y - rt.schema.y) > skill.range) {
+      if (rt.pendingSkill && !rt.moveTarget) rt.pendingSkill = null;
+      return;
+    }
+    if (now < (rt.skillCooldowns.get(skill.slot) ?? 0) || hasAuraKind(rt.auras, 'STUN', now)) return;
+    if (rt.pendingSkill) {
+      rt.pendingSkill = null;
+      rt.moveTarget = null;
+      rt.schema.anim = 'idle';
+    }
+    this.handleCastSkill(rt, skill.slot, now).catch((err) => {
+      this.deps.logger.error('auto_attack_failed', { characterId: rt.characterId, error: internalCause(err) });
+    });
+  }
+
   private simulationTick(dtMs: number): void {
     const tickStart = performance.now();
     const now = Date.now();
@@ -2163,6 +2190,8 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
           rt.schema.y += (dy / dist) * step;
         }
       }
+
+      this.continueAttack(rt, now);
 
       // Prune expired player auras
       if (pruneExpiredAuras(rt.auras, now).length > 0) {
@@ -2441,6 +2470,7 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
     if (rt.schema.vitals.hp <= 0) {
       rt.schema.vitals.dead = true;
       rt.schema.anim = 'death';
+      this.stopAttacking(rt);
       rt.moveTarget = null;
       rt.respawnAt = now + PLAYER_RESPAWN_MS;
     }

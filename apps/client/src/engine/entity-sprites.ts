@@ -9,14 +9,6 @@ const ENTITY_IDS = [
   ...Object.values(WORLD_MAPS).flatMap((m) => Object.values(m.cells).flatMap((c) => c.npcs.map((n) => n.id))),
 ];
 
-// shortcut: blightbark_stalker has no picture yet, so it borrows the Warden's with a violet shard tint; delete once its .webp exists.
-const STAND_INS: Record<string, { id: string; tint: number }> = {
-  blightbark_stalker: { id: 'gnarlroot_warden', tint: 0xb594ff },
-};
-
-// shortcut: NPCs without a painted picture are drawn in code; drop a colour once that NPC's .webp exists.
-const HOOD_COLORS: Record<string, number> = { npc_maren: 0x3f7a45, npc_tobin: 0xb0762c, npc_ysolde: 0x6b4fa8 };
-
 const entityTextures = new Map<string, Texture>();
 let preloadPromise: Promise<void> | null = null;
 
@@ -26,11 +18,6 @@ export async function preloadEntityTextures(): Promise<void> {
       ENTITY_IDS.map(async (id) => {
         const url = `/assets/entities/${id}.webp`;
         try {
-          // Pictures not painted yet are asked for first, so the loader never logs them as broken
-          if (id in STAND_INS || id in HOOD_COLORS) {
-            const head = await fetch(url, { method: 'HEAD' });
-            if (!head.ok || head.headers.get('content-type')?.includes('text/html')) return;
-          }
           entityTextures.set(id, await Assets.load<Texture>(url));
         } catch {
           // Graceful fallback if an entity texture is missing
@@ -98,8 +85,7 @@ export function createMonsterSprite(
   root.addChild(body);
 
   const targetH = MONSTERS[defId]?.spriteHeight ?? 170;
-  const standIn = entityTextures.has(defId) ? undefined : STAND_INS[defId];
-  const tex = entityTextures.get(standIn?.id ?? defId);
+  const tex = entityTextures.get(defId);
   // `art` is mirrored for facing; `body` carries the motion and the hit tint.
   const art = new Container();
   body.addChild(art);
@@ -110,7 +96,6 @@ export function createMonsterSprite(
       const sp = new Sprite(tex);
       sp.anchor.set(0.5, 0.96);
       sp.scale.set(targetH / Math.max(1, tex.height));
-      sp.tint = standIn?.tint ?? 0xffffff;
       return art.addChild(sp);
     };
     picture();
@@ -265,23 +250,6 @@ export function createMonsterSprite(
   return handle;
 }
 
-/** Cloaked figure, drawn 200 units tall with the feet at y = 0. */
-function drawHoodedFigure(color: number, height: number): Graphics {
-  const ink = { width: 5, color: INK, join: 'round' as const };
-  const g = new Graphics()
-    .roundRect(-26, -16, 20, 18, 6).roundRect(6, -16, 20, 18, 6).fill(0x3a2a20).stroke(ink)
-    .poly([-30, -134, 30, -134, 52, -10, 18, -18, 0, -8, -18, -18, -52, -10]).fill(color).stroke(ink)
-    .poly([-12, -126, 12, -126, 18, -20, 0, -12, -18, -20]).fill({ color: INK, alpha: 0.35 })
-    .roundRect(-24, -84, 48, 10, 3).fill(0x8a6a3a).stroke(ink)
-    .circle(0, -79, 7).fill(0xf0c55a).stroke(ink)
-    .moveTo(0, -198).quadraticCurveTo(40, -184, 40, -130).quadraticCurveTo(0, -112, -40, -130).quadraticCurveTo(-40, -184, 0, -198).fill(color).stroke(ink)
-    .ellipse(0, -150, 22, 26).fill(0x171020)
-    .ellipse(0, -140, 15, 13).fill(0xd9a878)
-    .circle(-7, -148, 2.6).circle(7, -148, 2.6).fill(0xfff3c4);
-  g.scale.set(height / 200);
-  return g;
-}
-
 export function createNpcSprite(
   npcId: string,
   name: string,
@@ -297,7 +265,7 @@ export function createNpcSprite(
   });
 
   const badgeMap: Record<string, string> = {
-    quest: '!',
+    quest: '', // set by the scene, depends on the player's quests
     salon: '✦',
     bank: 'Vault',
     merge: 'Forge',
@@ -319,8 +287,6 @@ export function createNpcSprite(
     sp.anchor.set(0.5, 0.96);
     sp.scale.set(targetH / Math.max(1, tex.height));
     root.addChild(sp);
-  } else {
-    root.addChild(drawHoodedFigure(HOOD_COLORS[npcId] ?? 0x52527a, targetH));
   }
 
   const badge = new Text({
@@ -333,6 +299,7 @@ export function createNpcSprite(
       stroke: { color: '#120f1c', width: 4, join: 'round' },
     }),
   });
+  badge.label = 'badge';
   badge.anchor.set(0.5, 1);
   badge.position.set(0, -(targetH + 22));
   root.addChild(badge);

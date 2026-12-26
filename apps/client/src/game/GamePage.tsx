@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { startGameAudio } from '../engine/audio.js';
 import { WorldScene } from '../engine/world-scene.js';
 import { gameClient } from '../net/game-client.js';
 import { useGameStore } from '../store/game-store.js';
@@ -18,6 +19,7 @@ export function GamePage({ onOpenPreview }: { onOpenPreview: () => void }) {
 
     const scene = new WorldScene();
     void scene.mount(el);
+    const stopAudio = startGameAudio();
 
     const params = new URLSearchParams(window.location.search);
     const customName = params.get('name') || undefined;
@@ -25,6 +27,7 @@ export function GamePage({ onOpenPreview }: { onOpenPreview: () => void }) {
     void gameClient.bootstrapGuestAndJoin(customName, customJoin);
 
     return () => {
+      stopAudio();
       scene.destroy();
       gameClient.disconnect();
     };
@@ -32,7 +35,7 @@ export function GamePage({ onOpenPreview }: { onOpenPreview: () => void }) {
 
   return (
     <div className="relative h-screen w-screen overflow-hidden bg-[#111524] font-sans text-white">
-      <div ref={hostRef} className="h-full w-full" />
+      <div ref={hostRef} className="flex h-full w-full items-center justify-center" />
       <GameHud onOpenPreview={onOpenPreview} />
       <GameModals />
       <NpcDialogue />

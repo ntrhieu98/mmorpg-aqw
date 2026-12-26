@@ -3,7 +3,7 @@
 // - Renders ALL players in the active Cell with Spine 4.3 SpinePaperDollRig + GPU RecolorMaskShader
 // - Renders Inked-Vector Monsters, 3-Phase Raid Boss Malakor, NPCs, Exit Portals & Telegraphs
 // - Consumes server combat_event stream directly for MeshRope Slash, Spell Bursts, 45ms Hit-Stop, Micro-Shake & 6-Color Damage Numbers
-import { Application, Container, Graphics, Sprite } from 'pixi.js';
+import { Application, Container, Graphics, Sprite, type Text } from 'pixi.js';
 import {
   CITADEL_HUB_SQUARE_CELL,
   WORLD_MAPS,
@@ -24,9 +24,11 @@ import {
   type MonsterSpriteHandle,
 } from './entity-sprites.js';
 import { useGameStore, type SyncedPlayer } from '../store/game-store.js';
+import { npcMarker } from '../ui/quests/quest-state.js';
 import { gameClient, type CombatEventPayload } from '../net/game-client.js';
 
-const VIEW_W = 1280;
+/** Visible stage width follows the window's shape between these, so art is never stretched. */
+const MIN_VIEW_W = 640;
 const VIEW_H = 720;
 const STAGE_W = 1600;
 const STAGE_H = 720;
@@ -76,6 +78,7 @@ export class WorldScene {
   private activeMapId = '';
   private activeCellId = '';
   private camX = 800;
+  private viewW = 1280;
   private destroyed = false;
   private keys = new Set<string>();
   private lastWasdSendMs = 0;
@@ -86,7 +89,7 @@ export class WorldScene {
   async mount(containerEl: HTMLElement): Promise<void> {
     const app = new Application();
     await app.init({
-      width: VIEW_W,
+      width: this.viewW,
       height: VIEW_H,
       background: '#111524',
       antialias: true,
@@ -100,17 +103,19 @@ export class WorldScene {
 
     this.app = app;
     containerEl.innerHTML = '';
-    app.canvas.style.width = '100%';
-    app.canvas.style.height = '100%';
     app.canvas.style.display = 'block';
     containerEl.appendChild(app.canvas);
     app.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
-    // The canvas is stretched to the window, so draw at the window's pixel count or text looks blurred
+    // Fills the window without distortion, and draws at its pixel count or text looks blurred
     const sizeObserver = new ResizeObserver(() => {
-      const stretch = Math.max(containerEl.clientWidth / VIEW_W, containerEl.clientHeight / VIEW_H);
-      const resolution = Math.min(2, Math.max(1, stretch * (window.devicePixelRatio || 1)));
-      if (resolution !== app.renderer.resolution) app.renderer.resize(VIEW_W, VIEW_H, resolution);
+      const { clientWidth: w, clientHeight: h } = containerEl;
+      if (!w || !h) return;
+      this.viewW = Math.round(Math.max(MIN_VIEW_W, Math.min(STAGE_W, (VIEW_H * w) / h)));
+      const scale = Math.min(w / this.viewW, h / VIEW_H);
+      app.canvas.style.width = `${this.viewW * scale}px`;
+      app.canvas.style.height = `${VIEW_H * scale}px`;
+      app.renderer.resize(this.viewW, VIEW_H, Math.min(2, Math.max(1, scale * (window.devicePixelRatio || 1))));
     });
     sizeObserver.observe(containerEl);
     this.unsubs.push(() => sizeObserver.disconnect());
@@ -162,7 +167,7 @@ export class WorldScene {
     app.stage.addChild(this.cameraRoot);
 
     // Click-to-move ground plane, under everything else so NPCs and doors get their own clicks
-    const hitArea = new Graphics().rect(0, 0, VIEW_W, VIEW_H).fill({ color: 0, alpha: 0.001 });
+    const hitArea = new Graphics().rect(0, 0, STAGE_W, VIEW_H).fill({ color: 0, alpha: 0.001 });
     hitArea.eventMode = 'static';
     hitArea.cursor = 'crosshair';
     app.stage.addChildAt(hitArea, 0);
@@ -193,7 +198,8 @@ export class WorldScene {
 
     // Subscribe to map/cell transitions
     this.unsubs.push(
-      useGameStore.subscribe((next) => {
+      useGameStore.subscribe((next, prev) => {
+        if (next.privateData !== prev.privateData) this.refreshQuestMarkers();
         if (next.mapId !== this.activeMapId || next.cellId !== this.activeCellId) {
           void this.loadMapAndCell(next.mapId, next.cellId);
         }
@@ -281,10 +287,10 @@ export class WorldScene {
       const meVis = store.mySessionId ? this.playerVisuals.get(store.mySessionId) : undefined;
       const desiredCamX = meVis ? meVis.x : 800;
       this.camX += (desiredCamX - this.camX) * (1 - Math.exp(-8 * dt));
-      const clampedCamX = Math.max(VIEW_W / 2, Math.min(STAGE_W - VIEW_W / 2, this.camX));
+      const clampedCamX = Math.max(this.viewW / 2, Math.min(STAGE_W - this.viewW / 2, this.camX));
 
       this.cameraRoot.position.set(
-        VIEW_W / 2 - clampedCamX + (this.vfx?.shakeOffsetX ?? 0),
+        this.viewW / 2 - clampedCamX + (this.vfx?.shakeOffsetX ?? 0),
         this.vfx?.shakeOffsetY ?? 0,
       );
 
@@ -393,6 +399,7 @@ export class WorldScene {
       const sp = createNpcSprite(npc.id, npc.name, npc.role, () => {
         gameClient.sendIntent({ type: 'npc_interact', npcId: npc.id });
       });
+      sp.label = npc.id;
       sp.position.set(npc.x, npc.y);
       this.propsLayer.addChild(sp);
     }
@@ -403,6 +410,16 @@ export class WorldScene {
       });
       portal.position.set(exit.x, exit.y);
       this.propsLayer.addChild(portal);
+    }
+    this.refreshQuestMarkers();
+  }
+
+  private refreshQuestMarkers(): void {
+    const me = useGameStore.getState().privateData;
+    const npcs = WORLD_MAPS[this.activeMapId]?.cells[this.activeCellId]?.npcs ?? [];
+    for (const npc of npcs) {
+      const badge = this.propsLayer.getChildByLabel(npc.id)?.getChildByLabel('badge') as Text | undefined;
+      if (me && badge && npc.role === 'quest') badge.text = npcMarker(npc.id, me.level, me.quests, Date.now());
     }
   }
 

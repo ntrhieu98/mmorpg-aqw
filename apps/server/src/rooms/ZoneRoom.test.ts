@@ -158,6 +158,42 @@ afterAll(async () => {
   await game.shutdown();
 });
 
+describe('attacking', () => {
+  const me = (s: Session) => (s.room.state as any).players.get(s.room.sessionId);
+  const swings = (s: Session) =>
+    s.messages.filter((m) => m.type === 'combat_event' && m.body.sourceId === s.room.sessionId && m.body.targetId !== s.room.sessionId).length;
+  const joinWoods = async (targetCell: string) => {
+    const { token } = await guest();
+    const n = roomSeq++;
+    return join(token, n, { mapId: WOODS, instanceKey: `${WOODS}-${n}`, targetCell, targetPad: 'Spawn' });
+  };
+
+  it('walks to a far target, keeps swinging, and stops when the target is cleared', async () => {
+    const s = await joinWoods('Lair');
+    s.intent({ type: 'cast_skill', slot: 1 });
+    await vi.waitFor(() => expect(swings(s)).toBeGreaterThanOrEqual(2), { timeout: 9000 });
+    expect(s.messages.filter((m) => m.type === 'action_error')).toEqual([]);
+    expect(me(s).x).toBeGreaterThan(600);
+
+    s.intent({ type: 'select_target', targetId: null });
+    await new Promise((r) => setTimeout(r, 300));
+    const before = swings(s);
+    await new Promise((r) => setTimeout(r, 2500));
+    expect(swings(s)).toBe(before);
+    await s.room.leave();
+  }, 15_000);
+
+  it('drops the approach when the player walks elsewhere', async () => {
+    const s = await joinWoods('Lair');
+    s.intent({ type: 'cast_skill', slot: 1 });
+    s.intent({ type: 'move_to', x: 300, y: 600 });
+    await vi.waitFor(() => expect(me(s).x).toBeCloseTo(300, 0), { timeout: 4000 });
+    await new Promise((r) => setTimeout(r, 1200));
+    expect(swings(s)).toBe(0);
+    await s.room.leave();
+  }, 10_000);
+});
+
 describe('/grantgems', () => {
   it('grants nothing and is not broadcast as chat unless dev commands are enabled', async () => {
     const { token, id } = await guest();

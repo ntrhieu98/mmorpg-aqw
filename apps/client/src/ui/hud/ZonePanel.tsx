@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import { WORLD_MAPS } from '@aethelore/shared';
+import { gameAudio, loadAudioSettings } from '../../engine/audio.js';
 import { useGameStore, type ModalId } from '../../store/game-store.js';
 
 const NAV_ITEMS: Array<{ id: ModalId; label: string; keyHint: string }> = [
@@ -24,6 +26,12 @@ export function ZonePanel({ onOpenPreview }: { onOpenPreview: () => void }) {
   const setModal = useGameStore((s) => s.setModal);
   const pendingSocial = useGameStore((s) => (s.social ? s.social.incoming.length + (s.social.guild ? 0 : s.social.guildInvites.length) : 0));
   const mapDef = WORLD_MAPS[mapId];
+  const [audio, setAudio] = useState(loadAudioSettings);
+  const toggleAudio = (key: 'music' | 'sfx') => {
+    const next = { ...audio, [key]: !audio[key] };
+    setAudio(next);
+    gameAudio.applySettings(next);
+  };
 
   return (
     <div className="hud-panel pointer-events-auto flex w-[300px] max-w-full flex-col items-end px-3 py-2 text-xs">
@@ -70,6 +78,18 @@ export function ZonePanel({ onOpenPreview }: { onOpenPreview: () => void }) {
                 <span className="sr-only"> pending</span>
               </span>
             )}
+          </button>
+        ))}
+        {(['music', 'sfx'] as const).map((key) => (
+          <button
+            key={key}
+            type="button"
+            data-testid={`audio-${key}`}
+            aria-pressed={audio[key]}
+            onClick={() => toggleAudio(key)}
+            className={`rounded border border-amber-500/50 bg-slate-900 px-2 py-1 font-bold transition hover:border-amber-300 hover:bg-amber-950 ${audio[key] ? 'text-amber-100' : 'text-slate-400 line-through'}`}
+          >
+            {key === 'music' ? 'Music' : 'Sound'}
           </button>
         ))}
       </nav>

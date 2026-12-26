@@ -55,6 +55,17 @@ export function npcQuests(
   return { ready, active, offer };
 }
 
+/** Sign above the NPC: `?` has something to finish here, `!` has a new quest. */
+export function npcMarker(npcId: string, level: number, quests: Quests, now: number, defs: QuestDef[] = Object.values(QUESTS)): '?' | '!' | '' {
+  const { ready, offer } = npcQuests(npcId, level, quests, now, defs);
+  const awaited = defs.some((def) => {
+    const state = quests[def.id];
+    return state?.status === 'active' && def.objectives.some((o) => o.kind === 'talk' && o.targetId === npcId && !state.progress[npcId]);
+  });
+  if (ready.length > 0 || awaited) return '?';
+  return offer.length > 0 ? '!' : '';
+}
+
 export type DialogueKind = 'ready' | 'active' | 'offer' | 'greeting';
 
 /** Finished first, then active, then offers. Quests the player moved past give way to the next thing. */

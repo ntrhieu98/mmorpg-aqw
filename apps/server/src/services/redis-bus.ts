@@ -72,7 +72,8 @@ if entry and cjson.decode(entry).sessionId == ARGV[2] then redis.call('hdel', KE
 export class RedisBus {
   private readonly pub: Redis | null = null;
   private readonly sub: Redis | null = null;
-  private readonly localEmitter = new EventEmitter();
+  // One chat listener per open room, so Node's leak warning at 10 does not apply
+  private readonly localEmitter = new EventEmitter().setMaxListeners(0);
   private readonly rooms = new Map<string, RoomDirectoryEntry>();
   private readonly presenceByName = new Map<string, PlayerPresenceEntry>();
   private readonly rateBuckets = new Map<string, { count: number; resetAt: number }>();

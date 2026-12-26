@@ -221,6 +221,15 @@ export async function buildHdRasterAssets(rootDir: string, outAssetsDir: string)
   if (npcComps.length < 5) {
     throw new Error(`Expected 5 NPCs in target_npcs.jpg, detected ${npcComps.length}`);
   }
+  // Orin's white beard looks like enclosed background: take his head from a matte that keeps such islands
+  const orin = npcComps[2]!;
+  const solidOrin = extractConnectedComponents(matteOutBackground(npcsRaw, { tolerance: 24, stripShadowGray: false, removeInteriorIslands: false }), 5)[2]!;
+  if (solidOrin.width !== orin.width || solidOrin.height !== orin.height) throw new Error('Orin was cut differently by the two mattes');
+  for (let y = 0; y < orin.height * 0.35; y++) {
+    const row = y * orin.width * 4;
+    // The left part only: the loop of his key staff on the right really is see-through
+    solidOrin.data.copy(orin.data, row, row, row + Math.round(orin.width * 0.68) * 4);
+  }
   const npcIds = ['npc_rowan', 'npc_sera', 'npc_orin', 'npc_garrick', 'npc_pip'];
   const npcHeights = [272, 268, 272, 282, 192];
   for (let i = 0; i < 5; i++) {
@@ -244,6 +253,7 @@ export async function buildHdRasterAssets(rootDir: string, outAssetsDir: string)
       sentinel: { data: sentinel.data, width: sentinel.info.width, height: sentinel.info.height },
       sera: npcComps[1]!,
       garrick: npcComps[3]!,
+      orin: npcComps[2]!,
     },
     conceptsDir,
     outAssetsDir,

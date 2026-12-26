@@ -212,10 +212,10 @@ function contentBox(img: RgbaImage) {
 
 export interface Cuts {
   slime: RgbaImage; goblin: RgbaImage; skeleton: RgbaImage; malakor: RgbaImage;
-  treant: RgbaImage; sentinel: RgbaImage; sera: RgbaImage; garrick: RgbaImage;
+  treant: RgbaImage; sentinel: RgbaImage; sera: RgbaImage; garrick: RgbaImage; orin: RgbaImage;
 }
 
-interface MonsterArt { base: keyof Cuts; height: number; grade: GradeFn; pad?: Partial<Pad>; under?: Shape[]; over?: Shape[] }
+interface MonsterArt { base: keyof Cuts; mirrored?: boolean; height: number; grade: GradeFn; pad?: Partial<Pad>; under?: Shape[]; over?: Shape[] }
 
 const between = (h: number, a: number, b: number) => h >= a && h < b;
 
@@ -236,6 +236,40 @@ const flame = (x: number, y: number, s: number): Shape[] => [
 ];
 
 export const MONSTER_ART: Record<string, MonsterArt> = {
+  blightbark_stalker: {
+    base: 'treant', height: 330,
+    grade: (h, s, v) => {
+      if (between(h, 90, 150) && s > 0.45 && v > 0.75) return [282, s * 0.75, v];
+      if (between(h, 60, 170)) return [292, s * 0.55, v * 0.8];
+      return [255, s * 0.35, v * 0.82];
+    },
+  },
+  npc_maren: {
+    base: 'sera', height: 268,
+    grade: (h, s, v) => {
+      if (between(h, 240, 305)) return [138, s * 0.9, v * 0.78];
+      if (between(h, 305, 352)) return [20, s * 0.85, v * 0.62];
+      return [h, s, v];
+    },
+  },
+  npc_ysolde: {
+    base: 'sera', height: 268, mirrored: true,
+    grade: (h, s, v) => {
+      if (between(h, 240, 305)) return [228, s * 0.95, v * 0.62];
+      if (between(h, 305, 352)) return [215, s * 0.18, v * 1.08];
+      return [h, s, v];
+    },
+  },
+  npc_tobin: {
+    base: 'orin', height: 272,
+    grade: (h, s, v, _x, y) => {
+      // Beard and hair, before the robe rules because their shadows are bluish too
+      if (y < 125 && v > 0.3 && (s < 0.16 || between(h, 245, 310) || (s < 0.34 && between(h, 150, 300)))) return [24, 0.5, v * 0.58];
+      if (between(h, 195, 245) && s > 0.25) return [30, s * 0.85, v * 0.98];
+      if (between(h, 245, 310) && s > 0.2) return [150, s * 0.7, v * 0.75];
+      return [h, s, v];
+    },
+  },
   brine_slime: {
     base: 'slime', height: 220,
     grade: (h, s, v) => (s > 0.15 ? [between(h, 40, 80) && v > 0.8 ? 165 : 188 + (h - 100) * 0.5, s * 1.1 + 0.08, v * (v > 0.85 ? 0.98 : 0.8)] : [h, s, v]),
@@ -480,7 +514,8 @@ function prepare(cuts: Cuts, key: keyof Cuts): RgbaImage {
 
 export async function renderMonster(cuts: Cuts, id: string): Promise<RgbaImage> {
   const art = MONSTER_ART[id]!;
-  const { pic } = await assemble(grade(prepare(cuts, art.base), art.grade), art.under ?? [], art.over ?? [], { ...NO_PAD, ...art.pad });
+  const cut = grade(prepare(cuts, art.base), art.grade);
+  const { pic } = await assemble(art.mirrored ? mirror(cut) : cut, art.under ?? [], art.over ?? [], { ...NO_PAD, ...art.pad });
   return pic;
 }
 
