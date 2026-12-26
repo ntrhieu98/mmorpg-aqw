@@ -28,8 +28,10 @@ const CLOSE_CODE_SESSION_REPLACED = 4100;
 type CombatListener = (ev: CombatEventPayload) => void;
 
 function defaultServerBase(): string {
-  const envUrl = (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_SERVER_URL;
-  if (envUrl) return envUrl.replace(/\/$/, '');
+  const env = (import.meta as unknown as { env?: { VITE_SERVER_URL?: string; PROD?: boolean } }).env;
+  if (env?.VITE_SERVER_URL) return env.VITE_SERVER_URL.replace(/\/$/, '');
+  // The game server serves the built client itself
+  if (env?.PROD) return window.location.origin;
   const proto = window.location.protocol === 'https:' ? 'https:' : 'http:';
   const host = window.location.hostname || '127.0.0.1';
   return `${proto}//${host}:2567`;

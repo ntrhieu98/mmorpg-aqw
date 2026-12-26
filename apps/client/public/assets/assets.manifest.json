@@ -2,7 +2,7 @@
   "schemaVersion": "1.0.0",
   "spineVersion": "4.3.16",
   "generatedAt": "2026-12-24T07:04:53.281Z",
-  "buildHash": "6aa0ca8a4025b07daafd71232ac1e02c7d06c42f86797d3c7292dfb151dd4e2f",
+  "buildHash": "f8efac1a3b66d7075afb1e9ad4f96ff0881e89361cc7e80258a9a624a5290121",
   "bundles": {
     "core-hero": {
       "version": "2.0.0",
@@ -485,8 +485,8 @@
           "height": 272,
           "premultipliedAlpha": false,
           "extrudePx": 0,
-          "sha256": "67c54576fab98e94d5d55ece36e1db76c235df6f181f31f0e346871c5e7059c1",
-          "bytes": 16332
+          "sha256": "074d4a6f4ff2b7fb760f3039d8668b90562513c7553838f870df2963bc28eb3b",
+          "bytes": 15796
         },
         {
           "alias": "entity_npc_garrick",
@@ -641,6 +641,50 @@
           "extrudePx": 0,
           "sha256": "026025eff4f0502c6de29bed40118975d71985ab32e4dc5aa36c9f06b4d2137c",
           "bytes": 57160
+        },
+        {
+          "alias": "entity_blightbark_stalker",
+          "kind": "entity",
+          "src": "/assets/entities/blightbark_stalker.webp",
+          "width": 277,
+          "height": 330,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "9b7af2e5cea2c6ca5d5fd361cf6595ca1069a37886662d9f0a7654acaeb35fae",
+          "bytes": 32540
+        },
+        {
+          "alias": "entity_npc_maren",
+          "kind": "entity",
+          "src": "/assets/entities/npc_maren.webp",
+          "width": 153,
+          "height": 268,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "e6e7532bbc1c90890df303d09f5118a71f784e36882a635b08f695f816d66da4",
+          "bytes": 11832
+        },
+        {
+          "alias": "entity_npc_ysolde",
+          "kind": "entity",
+          "src": "/assets/entities/npc_ysolde.webp",
+          "width": 153,
+          "height": 268,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "f6a071efc747662ec89a063c6691112e14020089587270ff269251156e19f86b",
+          "bytes": 12070
+        },
+        {
+          "alias": "entity_npc_tobin",
+          "kind": "entity",
+          "src": "/assets/entities/npc_tobin.webp",
+          "width": 152,
+          "height": 272,
+          "premultipliedAlpha": false,
+          "extrudePx": 0,
+          "sha256": "bd431ba54a0efeb2f38570523fd24a92973670d646d2f6c43dced5488ee65950",
+          "bytes": 14272
         }
       ]
     },

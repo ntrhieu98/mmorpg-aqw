@@ -1,4 +1,6 @@
 import { fileURLToPath } from 'node:url';
+// @ts-expect-error express ships no types, and one static handler does not justify another package
+import express from 'express';
 import { Server } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import { DrizzlePgRepository, InMemoryTransactionalRepository, type GameRepository } from '@aethelore/db';
@@ -10,6 +12,8 @@ import { RedisBus } from './services/redis-bus.js';
 import { ZoneRoom, configureZoneRoomDeps } from './rooms/ZoneRoom.js';
 
 const SHUTDOWN_TIMEOUT_MS = 10_000;
+/** Present after `pnpm build`; in development Vite serves the client instead. */
+const CLIENT_DIST = fileURLToPath(new URL('../../client/dist', import.meta.url));
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface ServerBootstrapOptions {
@@ -61,6 +65,7 @@ export async function createGameServer(opts: ServerBootstrapOptions = {}): Promi
     gracefullyShutdown: false,
     express: (app) => {
       mountPortalRoutes(app as unknown as ExpressLikeApp, { auth, repo, redis, metrics, logger });
+      app.use(express.static(CLIENT_DIST));
     },
   });
 

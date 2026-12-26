@@ -23,7 +23,7 @@ export function SkillBar({ nowMs, className }: { nowMs: number; className: strin
   const hovered = hoveredSkill === null ? undefined : activeClass.skills[hoveredSkill - 1];
 
   return (
-    <div className={`pointer-events-auto relative flex flex-col items-center self-center min-[1100px]:self-end ${className}`}>
+    <div className={`pointer-events-auto relative flex flex-col items-center self-center min-[960px]:self-end ${className}`}>
       {(hoveredSkill === 6 || hovered) && (
         <div role="tooltip" className="hud-panel absolute bottom-full mb-2 w-[min(310px,92vw)] p-2.5 text-xs">
           {hoveredSkill === 6 ? (

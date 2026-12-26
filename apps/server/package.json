@@ -5,9 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts",
     "build": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --passWithNoTests",
+    "playthrough": "tsx src/playthrough.ts",
     "load-test": "tsx src/load-test.ts"
   },
   "dependencies": {

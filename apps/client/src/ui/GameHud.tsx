@@ -53,7 +53,7 @@ export function GameHud({ onOpenPreview }: { onOpenPreview: () => void }) {
         if (e.detail > 0 && button && !button.closest('dialog')) button.blur();
       }}
     >
-      <div className="flex min-h-0 flex-col gap-2 overflow-y-auto min-[1100px]:grid min-[1100px]:grid-cols-[1fr_auto_1fr] min-[1100px]:items-start min-[1100px]:overflow-visible">
+      <div className="flex min-h-0 flex-col gap-2 overflow-y-auto min-[960px]:grid min-[960px]:grid-cols-[1fr_auto_1fr] min-[960px]:items-start min-[960px]:overflow-visible">
         <div className="flex min-w-0 flex-col items-start gap-2">
           <HeroFrame nowMs={serverNow} />
           {!talking && <PartyPanel />}
@@ -71,13 +71,13 @@ export function GameHud({ onOpenPreview }: { onOpenPreview: () => void }) {
 
       {/* Stacked on narrow windows, three columns on wide ones. The NPC dialogue box sits over this row. */}
       <div
-        className={`flex shrink-0 flex-col gap-2 min-[1100px]:grid min-[1100px]:grid-cols-[1fr_auto_1fr] min-[1100px]:items-end ${
-          talking ? 'max-[1099px]:invisible' : ''
+        className={`flex shrink-0 flex-col gap-2 min-[960px]:grid min-[960px]:grid-cols-[1fr_auto_1fr] min-[960px]:items-end ${
+          talking ? 'max-[959px]:invisible' : ''
         }`}
       >
-        <ChatPanel className="order-2 self-start min-[1100px]:order-1 min-[1100px]:self-end" />
-        <SkillBar nowMs={serverNow} className={`order-3 min-[1100px]:order-2 ${talking ? 'invisible' : ''}`} />
-        <DropQueue className={`order-1 min-[1100px]:order-3 ${talking ? 'max-[1319px]:invisible' : ''}`} />
+        <ChatPanel className="order-2 self-start min-[960px]:order-1 min-[960px]:self-end" />
+        <SkillBar nowMs={serverNow} className={`order-3 min-[960px]:order-2 ${talking ? 'invisible' : ''}`} />
+        <DropQueue className={`order-1 min-[960px]:order-3 ${talking ? 'max-[1319px]:invisible' : ''}`} />
       </div>
 
       <ProgressStrips />

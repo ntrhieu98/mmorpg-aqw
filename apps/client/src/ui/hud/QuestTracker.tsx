@@ -15,7 +15,7 @@ export function QuestTracker() {
   if (active.length === 0) return null;
 
   return (
-    <section aria-label="Active quests" className="hud-panel pointer-events-auto max-h-24 w-[240px] overflow-y-auto p-2.5 text-xs min-[1100px]:max-h-[30vh]">
+    <section aria-label="Active quests" className="hud-panel pointer-events-auto max-h-24 w-[240px] overflow-y-auto p-2.5 text-xs min-[960px]:max-h-[30vh]">
       <h2 className="hud-title mb-1 text-sm font-bold text-amber-300">Active Quests</h2>
       {active.map(([qid, qState]) => {
         const def = QUESTS[qid];

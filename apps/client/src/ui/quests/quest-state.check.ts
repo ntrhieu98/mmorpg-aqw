@@ -1,6 +1,6 @@
 // Self-check for quest-state. From apps/client: tsx src/ui/quests/quest-state.check.ts
 import type { QuestDef, QuestProgressState } from '@aethelore/shared';
-import { npcQuests, pickView, questGroup } from './quest-state.js';
+import { npcMarker, npcQuests, pickView, questGroup } from './quest-state.js';
 
 const quest = (id: string, patch: Partial<QuestDef> = {}): QuestDef => ({
   id,
@@ -51,6 +51,15 @@ const two = npcQuests('a', 5, { q: state('active') }, now, [q, quest('r')]);
 check(pickView(two, none, none).kind === 'active', 'active before offer');
 check(pickView(two, none, new Set(['q'])).kind === 'offer', 'moves on to the offer');
 check(pickView(two, new Set(['r']), new Set(['q'])).kind === 'active', 'falls back to active');
+
+const marker = (npc: string, def: QuestDef, quests: Record<string, QuestProgressState>) => npcMarker(npc, 5, quests, now, [def]);
+check(marker('a', q, {}) === '!', 'marker offer');
+check(marker('a', q, { q: state('active', 1) }) === '', 'marker unfinished');
+check(marker('a', q, { q: state('active', 2) }) === '?', 'marker ready');
+check(marker('a', q, { q: state('completed', 0, 1) }) === '', 'marker done');
+const visit = quest('q', { objectives: [{ kind: 'talk', targetId: 'b', count: 1, label: 't' }] });
+check(marker('b', visit, {}) === '', 'marker not awaited yet');
+check(marker('b', visit, { q: state('active') }) === '?', 'marker awaited');
 
 check(questGroup(q, state('completed', 0, 1)) === 'completed', 'group completed');
 check(questGroup(quest('q', { viaNpc: false }), state('completed', 0, 1)) === 'story', 'repeatable stays');

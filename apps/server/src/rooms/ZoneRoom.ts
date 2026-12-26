@@ -17,6 +17,7 @@ import {
   canSwitchClass,
   clamp,
   clampMana,
+  clampPointToWalkmesh,
   collectAuraModifiers,
   computeDerivedStats,
   questTurnInNpcId,
@@ -201,25 +202,6 @@ const SOLO_SLAM_DAMAGE_MULT = 7;
 let globalDeps: ZoneRoomDeps | null = null;
 export function configureZoneRoomDeps(deps: ZoneRoomDeps): void {
   globalDeps = deps;
-}
-
-function getWalkBounds(cell: WorldMapCellDef): { minX: number; maxX: number; minY: number; maxY: number } {
-  let minX = Infinity;
-  let maxX = -Infinity;
-  let minY = Infinity;
-  let maxY = -Infinity;
-  for (const [wx, wy] of cell.walkmesh) {
-    if (wx < minX) minX = wx;
-    if (wx > maxX) maxX = wx;
-    if (wy < minY) minY = wy;
-    if (wy > maxY) maxY = wy;
-  }
-  return { minX, maxX, minY, maxY };
-}
-
-function clampToWalkBounds(cell: WorldMapCellDef, x: number, y: number): { x: number; y: number } {
-  const bounds = getWalkBounds(cell);
-  return { x: clamp(x, bounds.minX, bounds.maxX), y: clamp(y, bounds.minY, bounds.maxY) };
 }
 
 function distanceTo(from: { x: number; y: number }, target: MonsterRuntime): number {
@@ -463,9 +445,7 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
     const slotIdx = this.playerRuntimes.size;
     const spreadX = slotIdx === 0 ? 0 : ((slotIdx % 2 === 1 ? -1 : 1) * (104 + Math.floor((slotIdx - 1) / 2) * 44));
     const spreadY = slotIdx === 0 ? 0 : ((slotIdx % 3) - 1) * 18;
-    const bounds = getWalkBounds(cellDef);
-    const spawnX = clamp(pad.x + spreadX, bounds.minX, bounds.maxX);
-    const spawnY = clamp(pad.y + spreadY, bounds.minY, bounds.maxY);
+    const { x: spawnX, y: spawnY } = clampPointToWalkmesh(pad.x + spreadX, pad.y + spreadY, cellDef.walkmesh);
 
     const activeClass = CLASSES[snapshot.activeClassId] ?? CLASSES.vanguard!;
     const classData = snapshot.classes[activeClass.id] ?? { classPoints: 0, unlocked: true };
@@ -1022,7 +1002,7 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
     const cell = this.mapDef.cells[rt.schema.cellId];
     if (!cell) return;
     rt.autoAttackTargetId = '';
-    this.startRun(rt, clampToWalkBounds(cell, x, y));
+    this.startRun(rt, clampPointToWalkmesh(x, y, cell.walkmesh));
   }
 
   private startRun(rt: PlayerRuntime, spot: { x: number; y: number }): void {
@@ -1283,7 +1263,7 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
   private reachTarget(rt: PlayerRuntime, target: MonsterRuntime, skill: SkillDef): boolean {
     if (inSkillRange(rt.schema, target, skill)) return true;
     const cell = this.mapDef.cells[rt.schema.cellId];
-    const nearest = cell && clampToWalkBounds(cell, target.schema.x, target.schema.y);
+    const nearest = cell && clampPointToWalkmesh(target.schema.x, target.schema.y, cell.walkmesh);
     if (nearest && inSkillRange(nearest, target, skill)) {
       this.startRun(rt, nearest);
     } else {

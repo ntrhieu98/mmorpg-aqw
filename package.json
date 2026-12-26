@@ -9,8 +9,10 @@
     "dev:client": "turbo dev --filter=@aethelore/client",
     "dev:server": "turbo dev --filter=@aethelore/server",
     "build": "turbo build",
+    "start": "turbo build --filter=@aethelore/client && pnpm --filter @aethelore/server start",
     "typecheck": "turbo typecheck",
     "test": "turbo test",
+    "playthrough": "pnpm --filter @aethelore/server playthrough",
     "load-test": "pnpm --filter @aethelore/server load-test",
     "assets:build": "pnpm --filter @aethelore/asset-pipeline assets:build",
     "assets:validate": "pnpm --filter @aethelore/asset-pipeline assets:validate"

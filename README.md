@@ -4,7 +4,17 @@ Clean-room, IP-safe **2D Side-View Action MMORPG** built for Web (desktop-first,
 
 ---
 
-## Quick Start (1 Command Local Run)
+## Play
+
+```bash
+pnpm install
+pnpm start
+```
+Builds the game and serves it at `http://127.0.0.1:2567`. Set `PORT` to use another port. Without a database, characters last until the server stops: use Option B below to keep them.
+
+---
+
+## Development
 
 ### Prerequisites
 - **Node.js** `>= 22` & **pnpm** `12.x`
@@ -23,7 +33,7 @@ docker compose up -d
 AUTH_SECRET="<your secret>" \
 DATABASE_URL="postgres://aethelore:aethelore_dev_password@127.0.0.1:5432/aethelore" \
 REDIS_URL="redis://127.0.0.1:6379" \
-pnpm dev
+pnpm dev   # or: pnpm start
 ```
 *(Tables are bootstrapped automatically on first server start via `DrizzlePgRepository.ensureSchema()`.)*
 
@@ -47,7 +57,8 @@ pnpm dev
 
 - **Movement:** Click walkmesh ground or `WASD` / Arrow keys
 - **Targeting:** Click monster or `Tab` (cycle targets) · `Esc` (clear target / close modal)
-- **Combat:** `1` Auto-Attack · `2–5` Class Skills · `6` Crimson Vitality Tonic · `R` Rest (out of combat)
+- **Combat:** `1` Auto-Attack (walks to the target and keeps swinging until it dies, you walk away or you press `Esc`) · `2–5` Class Skills · `6` Crimson Vitality Tonic · `R` Rest (out of combat)
+- **Audio:** `Music` and `Sound` buttons in the top right panel (synthesized in the browser, no audio files)
 - **Panels:** `M` World Map · `I` Bag/Bank/Shop · `F3` Performance & Asset Cache Profiler (FPS, frame p50/p95, WebGL draw calls, VRAM, IndexedDB cache hits)
 - **Chat Commands:**
   - `/join <map>` (public auto-overflow `-1`, `-2`) or `/join <map>-9999` (private solo/party instance)
@@ -127,8 +138,9 @@ All maps, classes, monsters, quests, items, shops, and merge recipes live in dat
 
 ```bash
 pnpm typecheck        # Strict TypeScript check across all 5 workspaces
-pnpm test             # Vitest suite (22 tests: combat caps, anti-dupe DB tx, auth/rate-limit/Prometheus)
+pnpm test             # Vitest suite (combat caps, anti-dupe DB tx, auth/rate-limit/Prometheus)
 pnpm build            # Production Vite build (code-split vendor chunks)
+pnpm playthrough      # Bots play every quest with the weakest character allowed to take it (about 3 minutes)
 pnpm load-test        # 30-bot concurrent Colyseus 0.18 single-room load test
 pnpm assets:validate  # Spine 4.3, 4px extrusion, RGB mask pixel alignment & SHA-256 manifest audit
 ```
@@ -136,7 +148,7 @@ pnpm assets:validate  # Spine 4.3, 4px extrusion, RGB mask pixel alignment & SHA
 ### Key Measured Results
 | Metric | Result | Notes |
 | :--- | :--- | :--- |
-| **Typecheck & Unit Tests** | `0 errors · 22/22 PASS` | Haste 50% cap, All-In DR 80% multiplicative cap, All-Out -90% floor, DoT non-crit, anti-dupe concurrency |
+| **Typecheck & Unit Tests** | `0 errors · all pass` | Haste 50% cap, All-In DR 80% multiplicative cap, All-Out -90% floor, DoT non-crit, anti-dupe concurrency |
 | **30-Bot Single-Room Load Test** | `p50: 0.07ms · p95: 0.46ms · max: 1.03ms` | 100ms tick budget (>200× headroom), 0 errors, Cell AoI verified (`20` vs `10`) |
 | **Client Rendering & Draw Calls** | `17 draw calls/frame · 60 FPS (GPU)` | Measured in full 5-layer Hub scene; 15 FPS under CPU SwiftShader headless software rasterizer |
 | **VRAM Bounding & Cache** | `100% IDB hit on warm reload · ≤ 10 biome textures` | SHA-256 manifest eviction + 2-biome LRU GPU texture cap (`~122.9 MB` est.) |
