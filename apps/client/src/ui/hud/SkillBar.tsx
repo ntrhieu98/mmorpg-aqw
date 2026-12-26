@@ -8,6 +8,15 @@ const SLOT = 'relative flex h-14 w-11 flex-col items-center justify-center round
 const KEY_HINT = 'absolute top-0 left-0.5 font-mono text-xs leading-4 font-black [text-shadow:0_1px_2px_#000]';
 const COST = 'absolute right-0.5 bottom-0 font-mono text-xs leading-4 font-black [text-shadow:0_1px_2px_#000]';
 
+function CooldownOverlay({ remMs }: { remMs: number }) {
+  if (remMs <= 0) return null;
+  return (
+    <div className="absolute inset-0 flex items-center justify-center rounded-md bg-black/70 font-mono text-sm font-black text-amber-300">
+      {(remMs / 1000).toFixed(1)}
+    </div>
+  );
+}
+
 export function SkillBar({ nowMs, className }: { nowMs: number; className: string }) {
   const { privateData, activeClass, classRank } = useHero();
   const [hoveredSkill, setHoveredSkill] = useState<number | null>(null);
@@ -71,11 +80,7 @@ export function SkillBar({ nowMs, className }: { nowMs: number; className: strin
                 <SkillIcon skillId={sk.id} slot={sk.slot} />
               </span>
               <span className={`${COST} text-sky-200`}>{locked ? `R${sk.unlockRank}` : sk.manaCost > 0 ? sk.manaCost : 'AUTO'}</span>
-              {remMs > 0 && !locked && (
-                <div className="absolute inset-0 flex items-center justify-center rounded-md bg-black/70 font-mono text-sm font-black text-amber-300">
-                  {(remMs / 1000).toFixed(1)}
-                </div>
-              )}
+              {!locked && <CooldownOverlay remMs={remMs} />}
             </button>
           );
         })}
@@ -91,6 +96,7 @@ export function SkillBar({ nowMs, className }: { nowMs: number; className: strin
           <span className={`${KEY_HINT} text-rose-300`}>6</span>
           <SkillIcon skillId="potion" slot={6} />
           <span className={`${COST} text-amber-200`}>x{potionCount}</span>
+          <CooldownOverlay remMs={(privateData?.cooldowns[6] ?? 0) - nowMs} />
         </button>
 
         <button
