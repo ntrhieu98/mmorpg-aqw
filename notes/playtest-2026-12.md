@@ -7,3 +7,5 @@
 - **Vite tạo hai bản module**: import `audio.ts` từ console khi URL có `?t=` sẽ ra một instance khác, trạng thái luôn rỗng. Phải import đúng URL trong `performance.getEntriesByType('resource')`.
 - **`assets:build` không tái tạo từng byte**: chạy lại sẽ ghi lại hàng chục ảnh không đổi nội dung. Chỉ giữ file cần đổi và cập nhật manifest tương ứng.
 - **`pnpm playthrough`**: mỗi quest một nhân vật yếu nhất được phép nhận, chạy song song nên khoảng 2,5 phút là xong 31 quest.
+- **Một lượt bot đạt chưa chứng minh được gì**: `q_heart_of_the_hollow` (Gnarlroot Warden, Lv8) có lượt xong trong 32 giây, có lượt chết 7–8 lần rồi hết giờ. Trượt 2/8 lượt trước khi gộp `main` và 4/8 lượt sau khi gộp. Bot chỉ có đồ khởi đầu, hết thuốc là chết liên tục. Muốn so hai bản thì chạy nhiều lượt, cùng lúc.
+- **Kiểm tra `main` trước khi làm**: PR #17 đã có sẵn auto-attack ở server, nên bản viết lần hai phải bỏ.

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ClientIntentSchema } from '../schemas/packets.js';
 import {
+  CharacterNameSchema,
   GuildNameSchema,
   GuildTagSchema,
   REPORT_NOTE_MAX,
@@ -33,6 +34,7 @@ describe('guild permissions', () => {
 
 describe('guild name and tag', () => {
   it('trims names and upper-cases tags', () => {
+    expect(CharacterNameSchema.parse(' Hidden Hero ')).toBe('Hidden Hero');
     expect(GuildNameSchema.parse('  Dawn Wardens ')).toBe('Dawn Wardens');
     expect(GuildTagSchema.parse(' dawn ')).toBe('DAWN');
   });
@@ -65,5 +67,19 @@ describe('block and report intents', () => {
     expect(ClientIntentSchema.safeParse({ ...report, note: report.note + 'x' }).success).toBe(false);
     expect(ClientIntentSchema.safeParse({ ...report, reason: 'boring' }).success).toBe(false);
     expect(ClientIntentSchema.safeParse({ type: 'block_player', characterId: 'someone' }).success).toBe(false);
+  });
+});
+
+describe('character names', () => {
+  it.each(['Al', 'Hero_1A2B3C', 'LoadBot_00', 'Hidden Hero', 'Tobias', 'Systematic'])('accepts %j', (name) => {
+    expect(CharacterNameSchema.parse(name)).toBe(name);
+  });
+
+  it.each(['A', 'x'.repeat(25), 'Two  Spaces', 'Line\nBreak', 'Ad\u{200b}min', '\u{410}lice', '\u{c1}nh', '<b>'])('refuses %j', (name) => {
+    expect(CharacterNameSchema.safeParse(name).success).toBe(false);
+  });
+
+  it.each(['System', 'ADMIN', 'Game_Master', '_moderator_', 'To Alice'])('reserves %j', (name) => {
+    expect(CharacterNameSchema.safeParse(name).success).toBe(false);
   });
 });

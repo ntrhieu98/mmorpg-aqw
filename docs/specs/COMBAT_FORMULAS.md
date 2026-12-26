@@ -77,7 +77,8 @@ All models start from base constants:
    - Even under stacked weaken debuffs totaling `-150%`, an attacker STILL deals at least **`10%`** of base damage.
 
 ### 3.2 Deterministic Hit Resolution Order (Server-Side)
-1. **Validation:** Actor alive, not Stunned, not Silenced (for non-auto skills), off GCD & off skill CD, sufficient MP (`cost * manaCostMult`), target alive in same `cellId`, `distance(actor, target) <= skill.range + RANGE_TOLERANCE_PX` (`+32px` lag buffer).
+1. **Validation:** Actor alive, not Stunned, not Silenced (for non-auto skills), off GCD & off skill CD, sufficient MP (`cost * manaCostMult`), target alive in same `cellId`, `distance(actor, target) <= skill.range + RANGE_TOLERANCE_PX` (`+45px` lag buffer).
+   - **Auto-attack loop:** casting slot 1 outside a safe cell starts a loop on the selected monster, or on the nearest living one in the cell when none is selected. The server repeats the attack on the first tick (100 ms) after its cooldown ends. Out of range, the hero first runs to slot 1's own range; if the walkable area ends too far away, the player gets one `OUT_OF_RANGE` and the loop ends. The swings wait while the player is short of mana; a run goes on. A stun stops any run, also one started by hand, and a move made while stunned is ignored without ending the loop; the loop runs and swings again once the stun is over. The loop ends, and the run with it, when the target dies or changes, or when the player moves by hand, leaves the cell or dies. Slots 2 to 5 never make the hero run.
 2. **Dodge / Hit Roll** (skipped for `unavoidable: true`, heals, self-buffs, and DoT ticks):
    - `missChance = clamp(target.dodgeChance - attacker.hitChance + 0.90, 0.0, 0.95)` (if `dodge > hit`, target can achieve high evade up to 95%, or 100% under explicit `guaranteedDodge` boss-dodge window).
    - If dodged → emit `DODGE`, trigger `onDodge` hooks (e.g., **Shadowblade** Rogue mana/HP restore!).

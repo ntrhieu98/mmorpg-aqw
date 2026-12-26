@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { z } from 'zod';
 import { EconomyError, type AccountRecord, type CharacterSnapshot, type GameRepository } from '@aethelore/db';
+import { CharacterNameSchema } from '@aethelore/shared';
 import type { StructuredLogger } from './logger.js';
 import { PublicError, internalCause, publicMessage } from './public-error.js';
 import type { RedisBus } from './redis-bus.js';
@@ -89,7 +90,7 @@ export class MetricsCollector {
 }
 
 const GuestReqSchema = z.object({
-  characterName: z.string().trim().min(2).max(24).optional(),
+  characterName: CharacterNameSchema.optional(),
 });
 
 const UpgradeReqSchema = z.object({
@@ -105,7 +106,6 @@ const LoginReqSchema = z.object({
 
 const ResolveRoomSchema = z.object({
   target: z.string().min(1).max(64).optional(),
-  gotoPlayer: z.string().min(1).max(24).optional(),
 });
 
 /** Anyone who knows this secret can sign in as any character, so there is no built-in default. */
@@ -270,7 +270,7 @@ export function mountPortalRoutes(
     const online = rooms.reduce((acc, r) => acc + r.clients, 0);
     sendJson(res, 200, {
       ...deps.metrics.snapshot(rooms.length, online),
-      rooms,
+      rooms: rooms.filter((r) => !r.isPrivate),
     });
   });
 
@@ -336,19 +336,6 @@ export function mountPortalRoutes(
   app.post('/api/rooms/resolve', async (req, res) => {
     try {
       const parsed = ResolveRoomSchema.parse(await readJsonBody(req));
-      if (parsed.gotoPlayer) {
-        const found = deps.redis.findPlayerByName(parsed.gotoPlayer);
-        if (!found) return sendJson(res, 404, { error: `Player "${parsed.gotoPlayer}" is offline` });
-        const numMatch = found.instanceKey.match(/-(\d+)$/);
-        const roomNumber = numMatch ? Number.parseInt(numMatch[1]!, 10) : 1;
-        return sendJson(res, 200, {
-          mapId: found.mapId,
-          roomNumber,
-          instanceKey: found.instanceKey,
-          isPrivate: roomNumber >= 1000,
-          targetCell: found.cellId,
-        });
-      }
       const resolved = deps.redis.resolveJoinTarget(parsed.target ?? 'citadel-hub');
       if (!resolved) return sendJson(res, 404, { error: `Unknown map "${parsed.target}"` });
       sendJson(res, 200, resolved);

@@ -17,7 +17,7 @@ A map together with its NPCs, monsters, quests and boss, planned and finished as
 _Avoid_: Zone, biome, pack
 
 **Model Region**:
-The first region finished to the full quality bar, which later regions are measured against.
+The first region finished to the full quality bar, which later regions are measured against. It is Oakwood Trail.
 _Avoid_: Vertical slice, sample map, template
 
 **Faction**:

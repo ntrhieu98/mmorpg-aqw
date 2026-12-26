@@ -1,6 +1,8 @@
 # Handoff: nhân vật ghép theo từng món đồ (modular character)
 
-Ngày: 2026-12-24. Trạng thái: **tạm dừng, chưa viết code**. Đây là bản thiết kế đề xuất, chưa phải quyết định đã duyệt.
+> **Tài liệu thiết kế cũ, chỉ để tham khảo.** Phần này đã có code. Quyết định hiện hành nằm ở ADR 0004 và 0005 trong `docs/adr/`; việc còn lại nằm ở GitHub Issues.
+
+Ngày: 2026-12-24. Trạng thái lúc viết: **tạm dừng, chưa viết code**. Đây là bản thiết kế đề xuất, chưa phải quyết định đã duyệt.
 
 ## 1. Tóm tắt
 

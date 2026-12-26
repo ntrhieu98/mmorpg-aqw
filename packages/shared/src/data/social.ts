@@ -17,6 +17,18 @@ export const REPORT_EVIDENCE_MAX = 10;
 export const REPORTS_PER_DAY = 10;
 export const REPORT_RETENTION_DAYS = 90;
 
+/** Names that would pass for a message from the game or its staff. Spaces and underscores do not make a difference. */
+const RESERVED_NAMES = ['system', 'server', 'admin', 'administrator', 'moderator', 'gm', 'gamemaster'];
+
+/** Checked when a character is created, so older names stay valid. */
+export const CharacterNameSchema = z
+  .string()
+  .trim()
+  .min(2)
+  .max(24)
+  .regex(/^[A-Za-z0-9_]+(?: [A-Za-z0-9_]+)*$/, 'Use letters, digits, underscores and single spaces')
+  // The chat shows a whisper you sent as coming from "To <name>"
+  .refine((name) => !/^to /i.test(name) && !RESERVED_NAMES.includes(name.toLowerCase().replace(/[ _]/g, '')), 'That name is reserved');
 export const GuildNameSchema = z
   .string()
   .trim()

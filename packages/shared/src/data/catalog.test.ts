@@ -21,6 +21,12 @@ const earnableRep = new Set(
 );
 
 describe('content catalog integrity', () => {
+  it('finds nothing under the built-in keys of an object, since players send ids', () => {
+    for (const table of [CLASSES, ECONOMY_ITEMS, MERGE_RECIPES, FACTIONS, MONSTERS, QUESTS, WORLD_MAPS]) {
+      for (const key of ['constructor', 'toString', '__proto__']) expect((table as Record<string, unknown>)[key]).toBeUndefined();
+    }
+  });
+
   it('stores every entry under its own id', () => {
     for (const table of [CLASSES, ECONOMY_ITEMS, MERGE_RECIPES, FACTIONS, MONSTERS, QUESTS, WORLD_MAPS]) {
       for (const [key, def] of Object.entries(table)) expect(def.id).toBe(key);
