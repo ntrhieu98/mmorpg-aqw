@@ -20,6 +20,12 @@ export interface RigData {
   /** Size of the source picture the joints are measured in. */
   width: number;
   height: number;
+  /** Texture pixels per picture pixel, 1 when left out. */
+  texel?: number;
+  /** Shows the texture mirrored. */
+  mirror?: boolean;
+  /** How much larger the body moves in auto attacks, for a body without arms to swing. */
+  attackBody?: number;
   bones: readonly BoneDef[];
   /** Back to front. `src` is the rectangle in the picture, `at` its top-left corner in the atlas. */
   layers: readonly {

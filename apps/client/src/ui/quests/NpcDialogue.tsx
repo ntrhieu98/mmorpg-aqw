@@ -112,13 +112,13 @@ function Dialogue({ npcId, name }: { npcId: string; name: string }) {
       aria-label={`Talking to ${name}`}
       tabIndex={-1}
       data-testid="npc-dialogue"
-      className="fixed bottom-3 left-1/2 z-40 flex max-h-[60vh] w-[calc(100%-1rem)] max-w-[760px] -translate-x-1/2 items-start gap-3 rounded-2xl border-2 border-amber-500/60 bg-slate-950/96 p-3 text-slate-100 shadow-[0_12px_48px_rgba(0,0,0,0.85)] outline-none sm:gap-4 sm:p-4"
+      className="fixed bottom-3 left-1/2 z-40 flex max-h-[60vh] w-[calc(100%-1rem)] max-w-[760px] -translate-x-1/2 items-start gap-3 hud-panel hud-pop p-3 text-slate-100 outline-none sm:gap-4 sm:p-4"
     >
       <Portrait npcId={npcId} name={name} />
       <div className="flex max-h-full min-w-0 flex-1 flex-col gap-2 self-stretch">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <h2 className="text-base font-black tracking-wide break-words text-amber-300 uppercase">{name}</h2>
+            <h2 className="hud-title text-lg font-bold text-amber-200 break-words">{name}</h2>
             {quest && <div className="text-xs font-bold break-words text-sky-300">{quest.name}</div>}
           </div>
           <button type="button" onClick={close} className={SECONDARY}>

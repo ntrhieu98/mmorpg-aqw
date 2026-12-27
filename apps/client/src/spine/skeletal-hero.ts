@@ -30,6 +30,7 @@ export class SkeletalHero {
   private readonly clips: Record<string, CompiledClip>;
   private readonly legs: readonly Leg[];
   private readonly stancePull: number;
+  private readonly attackBody: number;
   /** Target of the current clip, the pose being faded from, their blend, and the final pose. */
   private readonly target: Float32Array;
   private readonly from: Float32Array;
@@ -56,8 +57,14 @@ export class SkeletalHero {
   constructor(rig: RigData, texture: Texture, private readonly motions: HeroClips = HUMANOID_CLIPS) {
     const skeleton = createSkeleton(rig);
     const mesh = buildMesh(rig, skeleton);
-    const uvs = mesh.atlas.map((v, i) => v / (i % 2 === 0 ? texture.width : texture.height));
+    const texel = rig.texel ?? 1;
+    const uvs = mesh.atlas.map((v, i) => {
+      if (i % 2) return (v * texel) / texture.height;
+      const u = (v * texel) / texture.width;
+      return rig.mirror ? 1 - u : u;
+    });
     this.skeleton = skeleton;
+    this.attackBody = rig.attackBody ?? 1;
     this.mesh = mesh;
     const size = skeleton.names.length * STRIDE;
     this.target = new Float32Array(size);
@@ -133,6 +140,9 @@ export class SkeletalHero {
       p = Math.min(1, elapsed / duration);
     }
     sampleClip(this.clips[anim]!, p, target);
+    if (this.attackBody !== 1 && anim.startsWith('auto_attack')) {
+      for (let i = 0; i < target.length; i++) target[i]! *= this.attackBody;
+    }
     if (gait) {
       for (let i = 0; i < 2; i++) {
         const foot = this.legs[i]!.foot * STRIDE;

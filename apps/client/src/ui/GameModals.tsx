@@ -86,11 +86,11 @@ export function GameModals() {
     >
       <div
         data-testid={`modal-${activeModal}`}
-        className="max-h-[86vh] w-full max-w-3xl overflow-y-auto rounded-2xl border-2 border-amber-500/60 bg-slate-950/96 p-5 text-slate-100 shadow-[0_12px_48px_rgba(0,0,0,0.85)]"
+        className="max-h-[86vh] w-full max-w-3xl overflow-y-auto hud-panel hud-pop p-5 text-slate-100"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-center justify-between border-b border-slate-800 pb-2.5">
-          <h2 className="text-base font-black tracking-wide text-amber-300 uppercase">
+          <h2 className="hud-title text-lg font-bold text-amber-200">
             {activeModal === 'world_map' && 'World Map'}
             {activeModal === 'inventory_bank' && 'Bag, Bank Vault & General Shop'}
             {activeModal === 'classes' && 'Classes'}

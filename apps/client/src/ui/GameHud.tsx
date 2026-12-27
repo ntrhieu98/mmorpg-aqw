@@ -20,10 +20,10 @@ function ProgressStrips() {
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex flex-col border-t border-amber-500/50 bg-[#0d0914]">
       <div role="progressbar" aria-label="Experience" aria-valuemin={0} aria-valuemax={xpNext} aria-valuenow={xp} title={`XP: ${xp} / ${xpNext}`} className="h-2 w-full bg-purple-950/80">
-        <div className="h-full bg-gradient-to-r from-violet-600 via-fuchsia-500 to-purple-400 transition-all duration-200" style={{ width: `${pct(xp, xpNext)}%` }} />
+        <div className="h-full bg-gradient-to-r from-violet-600 via-fuchsia-500 to-purple-400 transition-all" style={{ width: `${pct(xp, xpNext)}%` }} />
       </div>
       <div role="progressbar" aria-label={`Class rank ${classRank} progress`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(cpPct)} title={`Class Rank ${classRank}: ${classCp} CP`} className="h-1.5 w-full bg-amber-950/80">
-        <div className="h-full bg-gradient-to-r from-amber-600 via-yellow-400 to-amber-300 transition-all duration-200" style={{ width: `${cpPct}%` }} />
+        <div className="h-full bg-gradient-to-r from-amber-600 via-yellow-400 to-amber-300 transition-all" style={{ width: `${cpPct}%` }} />
       </div>
     </div>
   );

@@ -12,6 +12,7 @@ import {
   type CellDef,
 } from '@aethelore/shared';
 import { loadHeroAssetBundle, SpinePaperDollRig, type HeroAssetBundle } from '../spine/paperdoll-rig.js';
+import { STRIKE_SECONDS } from '../spine/humanoid-animations.js';
 import { playSkillVfx, type Pt } from './skill-vfx.js';
 import { VfxEngine, type DamageKind } from './vfx-engine.js';
 import { assetCache } from './asset-cache.js';
@@ -70,6 +71,7 @@ export class WorldScene {
 
   private parallaxSprites: Array<{ sprite: Sprite; factorX: number }> = [];
   private playerVisuals = new Map<string, PlayerVisual>();
+  private npcVisuals: Array<ReturnType<typeof createNpcSprite>> = [];
   private monsterVisuals = new Map<string, MonsterSpriteHandle>();
   private telegraphVisuals = new Map<string, Container>();
   private walkMarker: Graphics | null = null;
@@ -271,7 +273,8 @@ export class WorldScene {
       const frozen = (this.vfx?.hitStopRemaining ?? 0) > 0;
 
       this.syncPlayersVisuals(store.players, store.mySessionId, dt, frozen);
-      this.syncMonstersVisuals(store.monsters, store.players[store.mySessionId ?? '']?.targetId ?? '', dt, elapsed);
+      this.syncMonstersVisuals(store.monsters, store.players[store.mySessionId ?? '']?.targetId ?? '', dt, frozen, elapsed);
+      for (const npc of this.npcVisuals) npc.update(frozen ? 0 : dt);
       this.syncTelegraphsVisuals(store.telegraphs, elapsed);
       this.processWasdInput(store.players[store.mySessionId ?? ''], store.mapId, store.cellId);
 
@@ -391,6 +394,7 @@ export class WorldScene {
 
     // Rebuild interactive NPCs & Exit Portals for active Cell
     this.propsLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
+    this.npcVisuals = [];
     // The cell can change while the backdrop loads, so cellId may be stale here
     const cellDef = WORLD_MAPS[mapId]?.cells[this.activeCellId];
     if (!cellDef) return;
@@ -399,9 +403,10 @@ export class WorldScene {
       const sp = createNpcSprite(npc.id, npc.name, npc.role, () => {
         gameClient.sendIntent({ type: 'npc_interact', npcId: npc.id });
       });
-      sp.label = npc.id;
-      sp.position.set(npc.x, npc.y);
-      this.propsLayer.addChild(sp);
+      sp.root.label = npc.id;
+      sp.root.position.set(npc.x, npc.y);
+      this.propsLayer.addChild(sp.root);
+      this.npcVisuals.push(sp);
     }
 
     for (const exit of cellDef.exits) {
@@ -509,6 +514,7 @@ export class WorldScene {
     monsters: Record<string, ReturnType<typeof useGameStore.getState>['monsters'][string]>,
     selectedTargetId: string,
     dt: number,
+    frozen: boolean,
     elapsed: number,
   ): void {
     for (const [mid, handle] of this.monsterVisuals.entries()) {
@@ -533,7 +539,7 @@ export class WorldScene {
       }
       handle.root.position.set(m.x, m.y);
       handle.root.zIndex = m.y;
-      handle.update(dt, elapsed, m.hp, m.maxHp, m.dead, m.phase, selectedTargetId === mid);
+      handle.update(dt, frozen, elapsed, m.hp, m.maxHp, m.dead, m.phase, selectedTargetId === mid);
     }
   }
 
@@ -605,7 +611,7 @@ export class WorldScene {
     }
 
     // Seconds until the effect reaches the target; reaction and number wait for it
-    let impact = 0;
+    let impact = srcMonster ? STRIKE_SECONDS : 0;
     if (ev.vfx) {
       const played = playSkillVfx(this.vfx, {
         vfx: ev.vfx,

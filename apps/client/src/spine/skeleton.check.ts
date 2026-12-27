@@ -7,6 +7,7 @@ import armor from '../../public/assets/demo/items/armor_dawnguard.json';
 import body from '../../public/assets/demo/items/body_hero.json';
 import sword from '../../public/assets/demo/items/weapon_dawnblade.json';
 import { PAINTED_TEMPLATE } from './rigs/knight-rig.js';
+import { flatRig } from './rigs/flat-rig.js';
 import { modularRig } from './rigs/index.js';
 import { VANGUARD_RIG } from './rigs/vanguard-rig.js';
 import {
@@ -31,7 +32,7 @@ const depth = painted.layers.map((l) => (l as unknown as { z: number }).z);
 check(depth.length === worn.reduce((n, w) => n + w.data.layers.length, 0) && depth.every((z, i) => i === 0 || z > depth[i - 1]!), 'item layers in depth order');
 check(painted.layers.find((l) => l.skin === 'sword')!.at[0] < 1000 && painted.layers[0]!.at[0] >= 2000, 'item offsets');
 
-for (const rig of [VANGUARD_RIG, modularRig(look)!, painted]) {
+for (const rig of [VANGUARD_RIG, modularRig(look)!, painted, flatRig(277, 330, true)]) {
   const s = createSkeleton(rig);
   const mesh = buildMesh(rig, s);
   const pose = new Float32Array(s.names.length * STRIDE);

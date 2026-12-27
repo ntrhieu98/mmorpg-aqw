@@ -55,6 +55,8 @@ One universal rigged skeleton (`hero_base.skel` / `.json`) shared across Body Ty
 
 **Fight stance (painted heroes):** feet wide, knees bent, weapon up and forward, as in AQW. Attacks, casts and hits return to it (`GUARD` in the same file), and it is held for 4 s after the last blow. The 4 s are our own guess. Each weapon hold needs its own fight stance.
 
+**One set of clips for everyone:** players, monsters and NPCs all play the clips in `apps/client/src/spine/humanoid-animations.ts`, with the same durations, strike time and hit flash. A character that exists only as one picture bends on the same skeleton (`rigs/flat-rig.ts`); do not add motion formulas for one character.
+
 **Shared motions (decided 2026-12-25):**
 - Stance and run are locked only after a second armor and a staff fit without a change to the skeleton.
 - Every class uses the same seven skill motions: slash, thrust, spin, slam, forward shot, raise and cast, self-buff. Effects and colours make the skills differ.

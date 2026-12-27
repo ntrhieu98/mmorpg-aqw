@@ -1,8 +1,14 @@
 // 2x HD Inked-Vector Sprite Loader & Animated Handles for Monsters, Raid Bosses, NPCs, Exit Portals & Telegraphs.
-import { Assets, Container, Graphics, Sprite, Text, TextStyle, type Texture } from 'pixi.js';
-import { MONSTERS, WORLD_MAPS } from '@aethelore/shared';
+import { Assets, Container, Graphics, Text, TextStyle, type Texture } from 'pixi.js';
+import { MONSTERS, WORLD_MAPS, type CanonicalAnimation } from '@aethelore/shared';
+import { HIT_FLASH_DECAY, ONE_SHOT_SECONDS } from '../spine/humanoid-animations.js';
+import { createHitFlashFilter, setHitFlashAmount } from '../spine/recolor-shader.js';
+import { flatRig } from '../spine/rigs/flat-rig.js';
+import { SkeletalHero } from '../spine/skeletal-hero.js';
 
 const INK = 0x120f1c;
+const CORPSE_FADE_SECONDS = 0.4;
+const CORPSE_SECONDS = ONE_SHOT_SECONDS.death! + CORPSE_FADE_SECONDS;
 
 const ENTITY_IDS = [
   ...Object.keys(MONSTERS),
@@ -30,17 +36,8 @@ export async function preloadEntityTextures(): Promise<void> {
 
 export interface MonsterSpriteHandle {
   root: Container;
-  body: Container;
-  targetRing: Graphics;
-  phaseRing: Graphics;
-  hpFill: Graphics;
-  hpBarW: number;
-  hitFlash: number;
-  attackLunge: number;
-  /** Side the monster looks to; the art is painted looking left (-1). */
-  facing: 1 | -1;
-  baseY: number;
-  update: (dt: number, elapsed: number, hp: number, maxHp: number, dead: boolean, phase: number, targeted: boolean) => void;
+  /** `frozen` holds the pose during a hit-stop, as it does for heroes. */
+  update: (dt: number, frozen: boolean, elapsed: number, hp: number, maxHp: number, dead: boolean, phase: number, targeted: boolean) => void;
   triggerHit: () => void;
   triggerAttack: (dir?: 1 | -1) => void;
   destroy: () => void;
@@ -81,34 +78,19 @@ export function createMonsterSprite(
   phaseRing.visible = isRaidBoss;
   root.addChild(phaseRing);
 
-  const body = new Container();
-  root.addChild(body);
-
   const targetH = MONSTERS[defId]?.spriteHeight ?? 170;
   const tex = entityTextures.get(defId);
-  // `art` is mirrored for facing; `body` carries the motion and the hit tint.
-  const art = new Container();
-  body.addChild(art);
-  /** Additive copy of the picture: a tint can only darken, this is what makes the flash bright. */
-  let flash: Sprite | null = null;
-  if (tex) {
-    const picture = (): Sprite => {
-      const sp = new Sprite(tex);
-      sp.anchor.set(0.5, 0.96);
-      sp.scale.set(targetH / Math.max(1, tex.height));
-      return art.addChild(sp);
-    };
-    picture();
-    flash = picture();
-    flash.blendMode = 'add';
-    flash.visible = false;
-  } else {
-    const fallback = new Graphics()
+  const rig = tex && flatRig(tex.width, tex.height, true);
+  const skeletal = tex && new SkeletalHero(rig!, tex);
+  const artScale = targetH / (rig?.height ?? targetH);
+  const view =
+    skeletal?.view ??
+    new Graphics()
       .roundRect(-36, -targetH, 72, targetH, 16)
       .fill(0x4b3b63)
       .stroke({ width: 4, color: INK });
-    art.addChild(fallback);
-  }
+  root.addChild(view);
+  const flashFilter = createHitFlashFilter();
 
   const topY = -(targetH + 14);
   const hpBarW = isRaidBoss ? 182 : isBoss ? 132 : 96;
@@ -137,10 +119,19 @@ export function createMonsterSprite(
   lbl.position.set(0, topY - 2);
   root.addChild(lbl);
 
+  /** Side the monster looks to. */
+  let facing: 1 | -1 = -1;
+  let anim: CanonicalAnimation = 'idle';
+  let animTime = 0;
+  let nextAttack: 'auto_attack_1' | 'auto_attack_2' = 'auto_attack_1';
+  let flash = 0;
   let started = false;
   let wasDead = false;
-  /** 0 to 1 over the fall; 1 means gone. */
-  let death = 0;
+
+  const play = (next: CanonicalAnimation): void => {
+    anim = next;
+    animTime = 0;
+  };
 
   const showHud = (on: boolean): void => {
     hpBg.visible = hpFill.visible = lbl.visible = on;
@@ -148,55 +139,50 @@ export function createMonsterSprite(
     if (!on) targetRing.visible = false;
   };
 
-  const applyFlash = (dt: number): void => {
-    handle.hitFlash = Math.max(0, handle.hitFlash - dt * 5);
-    const f = handle.hitFlash;
-    body.tint = f > 0 && f <= 0.65 ? 0xff7a7a : 0xffffff;
-    if (flash) {
-      flash.visible = f > 0;
-      flash.alpha = f;
+  const animate = (dt: number, frozen: boolean): void => {
+    const step = frozen ? 0 : dt;
+    animTime += step;
+    const length = ONE_SHOT_SECONDS[anim];
+    if (length !== undefined && anim !== 'death' && animTime >= length) play('idle');
+    skeletal?.update(anim, animTime, ONE_SHOT_SECONDS[anim] ?? 1, step, root.x, root.y, facing, artScale);
+    view.scale.set(facing * artScale, artScale);
+    if (flash > 0) {
+      flash = Math.max(0, flash - dt * HIT_FLASH_DECAY);
+      setHitFlashAmount(flashFilter, flash);
+      if (flash === 0) view.filters = [];
     }
   };
 
-  const handle: MonsterSpriteHandle = {
+  return {
     root,
-    body,
-    targetRing,
-    phaseRing,
-    hpFill,
-    hpBarW,
-    hitFlash: 0,
-    attackLunge: 0,
-    facing: -1,
-    baseY: 0,
     triggerHit() {
-      handle.hitFlash = 1;
+      if (wasDead) return;
+      flash = 1;
+      setHitFlashAmount(flashFilter, 1);
+      view.filters = [flashFilter];
+      // A blow never interrupts an attack
+      if (anim === 'idle') play('hit_react');
     },
     triggerAttack(dir) {
-      handle.facing = dir ?? handle.facing;
-      handle.attackLunge = 1;
+      if (wasDead) return;
+      facing = dir ?? facing;
+      play(nextAttack);
+      nextAttack = nextAttack === 'auto_attack_1' ? 'auto_attack_2' : 'auto_attack_1';
     },
-    update(dt, elapsed, hp, maxHp, dead, phase, targeted) {
+    update(dt, frozen, elapsed, hp, maxHp, dead, phase, targeted) {
       if (dead) {
         if (!wasDead) {
           wasDead = true;
+          play('death');
           // Already a corpse when first seen (joined late): no fall to replay
-          death = started ? 0 : 1;
+          if (!started) animTime = CORPSE_SECONDS;
           root.eventMode = 'none';
           showHud(false);
         }
         started = true;
-        death = Math.min(1, death + dt / 0.7);
-        root.visible = death < 1;
-        if (!root.visible) return;
-        applyFlash(dt);
-        const fall = Math.min(1, death / 0.6);
-        body.position.set(0, 0);
-        body.scale.set(1);
-        // Topples backwards, pivoting on its feet
-        body.rotation = -handle.facing * fall * fall * 1.3;
-        body.alpha = shadow.alpha = Math.min(1, (1 - death) / 0.6);
-        art.scale.x = -handle.facing;
+        animate(dt, frozen);
+        root.visible = animTime < CORPSE_SECONDS;
+        view.alpha = shadow.alpha = Math.min(1, (CORPSE_SECONDS - animTime) / CORPSE_FADE_SECONDS);
         return;
       }
       started = true;
@@ -204,9 +190,9 @@ export function createMonsterSprite(
         wasDead = false;
         root.visible = true;
         root.eventMode = 'static';
-        body.alpha = shadow.alpha = 1;
-        handle.hitFlash = handle.attackLunge = 0;
-        handle.facing = -1;
+        view.alpha = shadow.alpha = 1;
+        facing = -1;
+        play('idle');
         showHud(true);
       }
 
@@ -223,18 +209,7 @@ export function createMonsterSprite(
           .stroke({ width: 4, color: phaseCol, alpha: 0.72 });
       }
 
-      // Organic squash-and-stretch breathing idle + attack lunge!
-      const breath = Math.sin(elapsed * (isRaidBoss ? 2.4 : 3.2) + level);
-      body.scale.set(1 - breath * 0.018, 1 + breath * 0.025);
-      body.y = breath * 2;
-
-      // Lunge and flash run side by side so neither freezes the other
-      handle.attackLunge = Math.max(0, handle.attackLunge - dt * 4.5);
-      const lungeArc = Math.sin(handle.attackLunge * Math.PI);
-      applyFlash(dt);
-      art.scale.x = -handle.facing;
-      body.x = handle.facing * lungeArc * 36 + Math.sin(elapsed * 65) * 6 * handle.hitFlash;
-      body.rotation = handle.facing * lungeArc * 0.11;
+      animate(dt, frozen);
 
       const ratio = Math.max(0, Math.min(1, hp / Math.max(1, maxHp)));
       hpFill.clear();
@@ -244,10 +219,9 @@ export function createMonsterSprite(
     },
     destroy() {
       root.destroy({ children: true });
+      flashFilter.destroy();
     },
   };
-
-  return handle;
 }
 
 export function createNpcSprite(
@@ -255,7 +229,7 @@ export function createNpcSprite(
   name: string,
   role: string,
   onClick: () => void,
-): Container {
+): { root: Container; update: (dt: number) => void } {
   const root = new Container();
   root.eventMode = 'static';
   root.cursor = 'pointer';
@@ -282,11 +256,14 @@ export function createNpcSprite(
 
   const tex = entityTextures.get(npcId);
   const targetH = npcId === 'npc_pip' ? 132 : npcId === 'npc_garrick' ? 208 : 196;
+  let update: (dt: number) => void = () => {};
   if (tex) {
-    const sp = new Sprite(tex);
-    sp.anchor.set(0.5, 0.96);
-    sp.scale.set(targetH / Math.max(1, tex.height));
-    root.addChild(sp);
+    const rig = flatRig(tex.width, tex.height);
+    const skeletal = new SkeletalHero(rig, tex);
+    const scale = targetH / rig.height;
+    skeletal.view.scale.set(scale);
+    root.addChild(skeletal.view);
+    update = (dt) => skeletal.update('idle', 0, 1, dt, root.x, root.y, 1, scale);
   }
 
   const badge = new Text({
@@ -318,7 +295,7 @@ export function createNpcSprite(
   lbl.position.set(0, -(targetH + 2));
   root.addChild(lbl);
 
-  return root;
+  return { root, update };
 }
 
 export function createExitPortalSprite(label: string, onClick: () => void): Container {
