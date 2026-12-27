@@ -15,6 +15,7 @@ import { loadHeroAssetBundle, SpinePaperDollRig, type HeroAssetBundle } from '..
 import { STRIKE_SECONDS } from '../spine/humanoid-animations.js';
 import { playSkillVfx, type Pt } from './skill-vfx.js';
 import { VfxEngine, type DamageKind } from './vfx-engine.js';
+import { WalkMotion } from './walk-motion.js';
 import { assetCache } from './asset-cache.js';
 import {
   createExitPortalSprite,
@@ -51,6 +52,7 @@ function parallaxPathsForMap(mapId: string): string[] {
 
 interface PlayerVisual {
   rig: SpinePaperDollRig;
+  walk: WalkMotion;
   x: number;
   y: number;
   lastAnim: string;
@@ -84,6 +86,8 @@ export class WorldScene {
   private destroyed = false;
   private keys = new Set<string>();
   private lastWasdSendMs = 0;
+  /** Direction of the last keyboard order; empty when no key is held. */
+  private wasdDir = '';
   private drawCallsThisFrame = 0;
   private lastFrameDrawCalls = 0;
   private unsubs: Array<() => void> = [];
@@ -187,7 +191,7 @@ export class WorldScene {
       if (!cellDef) return;
       const local = ev.getLocalPosition(this.entitiesLayer);
       const clamped = clampPointToWalkmesh(local.x, local.y, cellDef.walkmesh);
-      gameClient.sendIntent({ type: 'move_to', x: Math.round(clamped.x), y: Math.round(clamped.y) });
+      this.walkMe(clamped);
       marker.clear();
       marker.ellipse(0, 0, 24, 8).stroke({ width: 3, color: 0xffe066 });
       marker.position.set(clamped.x, clamped.y);
@@ -244,11 +248,15 @@ export class WorldScene {
       }
     };
     const onKeyUp = (e: KeyboardEvent) => this.keys.delete(e.key.toLowerCase());
+    // A key released in another window never reports it
+    const onBlur = () => this.keys.clear();
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
     this.unsubs.push(() => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
     });
 
     // 60 FPS Main Render & Interpolation Loop
@@ -273,10 +281,11 @@ export class WorldScene {
       const frozen = (this.vfx?.hitStopRemaining ?? 0) > 0;
 
       this.syncPlayersVisuals(store.players, store.mySessionId, dt, frozen);
+      // After the sync, so that an order never starts from where the hero was before a respawn or a portal
+      this.processWasdInput(store.players[store.mySessionId ?? ''], store.mapId, store.cellId);
       this.syncMonstersVisuals(store.monsters, store.players[store.mySessionId ?? '']?.targetId ?? '', dt, frozen, elapsed);
       for (const npc of this.npcVisuals) npc.update(frozen ? 0 : dt);
       this.syncTelegraphsVisuals(store.telegraphs, elapsed);
-      this.processWasdInput(store.players[store.mySessionId ?? ''], store.mapId, store.cellId);
 
       // Walk marker decay
       if (this.walkMarker?.visible) {
@@ -289,7 +298,7 @@ export class WorldScene {
       // Smooth Camera Tracking + 5-Layer Parallax Scroll
       const meVis = store.mySessionId ? this.playerVisuals.get(store.mySessionId) : undefined;
       const desiredCamX = meVis ? meVis.x : 800;
-      this.camX += (desiredCamX - this.camX) * (1 - Math.exp(-8 * dt));
+      this.camX += (desiredCamX - this.camX) * (meVis?.walk.snapped ? 1 : 1 - Math.exp(-8 * dt));
       const clampedCamX = Math.max(this.viewW / 2, Math.min(STAGE_W - this.viewW / 2, this.camX));
 
       this.cameraRoot.position.set(
@@ -445,7 +454,6 @@ export class WorldScene {
       }
     }
 
-    const lerp = 1 - Math.exp(-12 * dt);
     const blocked = useGameStore.getState().social?.blocked ?? [];
     for (const [sid, p] of Object.entries(players)) {
       let vis = this.playerVisuals.get(sid);
@@ -473,7 +481,7 @@ export class WorldScene {
           });
         }
         this.entitiesLayer.addChild(rig.root);
-        vis = { rig, x: p.x, y: p.y, lastAnim: p.anim, appearanceKey: appKey };
+        vis = { rig, walk: new WalkMotion(p.x, p.y), x: p.x, y: p.y, lastAnim: p.anim, appearanceKey: appKey };
         this.playerVisuals.set(sid, vis);
       } else {
         if (vis.appearanceKey !== appKey) {
@@ -481,13 +489,14 @@ export class WorldScene {
           vis.rig.applyAppearance(p.appearance);
         }
         vis.rig.setName(label);
-        vis.x += (p.x - vis.x) * lerp;
-        vis.y += (p.y - vis.y) * lerp;
+        if (p.dead) vis.walk.cancelOrder();
+        vis.walk.update(dt, p);
+        vis.x = vis.walk.x;
+        vis.y = vis.walk.y;
         vis.rig.root.position.set(vis.x, vis.y);
         vis.rig.root.zIndex = vis.y;
-        vis.rig.setFacing(p.facing);
+        vis.rig.setFacing(vis.walk.facing ?? p.facing);
 
-        const moving = Math.hypot(p.x - vis.x, p.y - vis.y) > 4;
         // The emote is in the shared room state, so hiding a blocked player's has to happen here
         const hidden = p.anim.startsWith('emote_') && blocked.some((b) => b.characterId === p.characterId);
         const anim = hidden ? 'idle' : p.anim;
@@ -501,7 +510,7 @@ export class WorldScene {
           vis.rig.playAnimation(anim as CanonicalAnimation, isLoopEmote);
           vis.lastAnim = anim;
         } else {
-          vis.rig.setBaseLoop(moving ? 'run' : 'idle');
+          vis.rig.setBaseLoop(vis.walk.moving ? 'run' : 'idle');
           if (anim === 'idle' || anim === 'run') vis.lastAnim = anim;
         }
       }
@@ -567,19 +576,35 @@ export class WorldScene {
   }
 
   private processWasdInput(me: SyncedPlayer | undefined, mapId: string, cellId: string): void {
-    if (!me || me.dead) return;
-    const now = performance.now();
-    if (now - this.lastWasdSendMs < 130) return;
+    if (!me || me.dead) {
+      this.wasdDir = '';
+      return;
+    }
+    const sinceLast = performance.now() - this.lastWasdSendMs;
+    // The server takes 15 orders per second
+    if (sinceLast < 70) return;
 
     const kx = (this.keys.has('d') || this.keys.has('arrowright') ? 1 : 0) - (this.keys.has('a') || this.keys.has('arrowleft') ? 1 : 0);
     const ky = (this.keys.has('s') || this.keys.has('arrowdown') ? 1 : 0) - (this.keys.has('w') || this.keys.has('arrowup') ? 1 : 0);
-    if (kx === 0 && ky === 0) return;
+    const dir = kx === 0 && ky === 0 ? '' : `${kx},${ky}`;
+    // A held key renews its order now and then; a change of keys, letting go included, counts at once
+    if (dir === this.wasdDir && (dir === '' || sinceLast < 130)) return;
+    this.wasdDir = dir;
 
     const cellDef = WORLD_MAPS[mapId]?.cells[cellId];
     if (!cellDef) return;
-    const clamped = clampPointToWalkmesh(me.x + kx * 115, me.y + ky * 75, cellDef.walkmesh);
-    this.lastWasdSendMs = now;
-    gameClient.sendIntent({ type: 'move_to', x: Math.round(clamped.x), y: Math.round(clamped.y) });
+    const { x, y } = this.playerVisuals.get(me.sessionId) ?? me;
+    this.lastWasdSendMs = performance.now();
+    this.walkMe(clampPointToWalkmesh(x + kx * 115, y + ky * 75, cellDef.walkmesh));
+  }
+
+  private walkMe(point: Pt): void {
+    const s = useGameStore.getState();
+    const me = s.players[s.mySessionId ?? ''];
+    const spot = { x: Math.round(point.x), y: Math.round(point.y) };
+    // The server refuses these two in silence, so the hero must not start either
+    if (me && !me.dead && !me.auras.some((a) => a.kind === 'STUN')) this.playerVisuals.get(me.sessionId)?.walk.walkTo(spot);
+    gameClient.sendIntent({ type: 'move_to', ...spot });
   }
 
   private cycleTarget(): void {

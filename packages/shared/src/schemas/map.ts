@@ -67,6 +67,9 @@ export function pointInPolygon(px: number, py: number, poly: ReadonlyArray<[numb
   return inside;
 }
 
+/** Pixels per second; the client moves heroes at the speed the server uses. */
+export const PLAYER_RUN_SPEED = 290;
+
 export function clampPointToWalkmesh(
   px: number,
   py: number,
