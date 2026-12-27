@@ -4,7 +4,7 @@ import { gameClient } from '../../net/game-client.js';
 import { SkillIcon } from '../SkillIcons.js';
 import { useHero } from './HeroFrame.js';
 
-const SLOT = 'relative flex h-14 w-11 flex-col items-center justify-center rounded-lg border-2 transition sm:w-12';
+const SLOT = 'relative flex h-14 w-11 flex-col items-center justify-center rounded-lg border-2 sm:w-12';
 const KEY_HINT = 'absolute top-0 left-0.5 font-mono text-xs leading-4 font-black [text-shadow:0_1px_2px_#000]';
 const COST = 'absolute right-0.5 bottom-0 font-mono text-xs leading-4 font-black [text-shadow:0_1px_2px_#000]';
 
@@ -34,7 +34,7 @@ export function SkillBar({ nowMs, className }: { nowMs: number; className: strin
   return (
     <div className={`pointer-events-auto relative flex flex-col items-center self-center min-[960px]:self-end ${className}`}>
       {(hoveredSkill === 6 || hovered) && (
-        <div role="tooltip" className="hud-panel absolute bottom-full mb-2 w-[min(310px,92vw)] p-2.5 text-xs">
+        <div role="tooltip" className="hud-panel hud-pop absolute bottom-full mb-2 w-[min(310px,92vw)] p-2.5 text-xs">
           {hoveredSkill === 6 ? (
             <>
               <div className="font-black text-rose-300">Crimson Vitality Tonic [Slot 6]</div>
@@ -72,7 +72,7 @@ export function SkillBar({ nowMs, className }: { nowMs: number; className: strin
               className={`${SLOT} ${
                 locked
                   ? 'cursor-not-allowed border-slate-600 bg-slate-900/80'
-                  : 'border-amber-400/85 bg-gradient-to-b from-[#332744] to-[#150f20] hover:border-amber-200 active:scale-95'
+                  : 'border-amber-400/85 bg-gradient-to-b from-[#332744] to-[#150f20] hover:border-amber-200'
               }`}
             >
               <span className={`${KEY_HINT} text-amber-300`}>{sk.slot}</span>
@@ -91,7 +91,7 @@ export function SkillBar({ nowMs, className }: { nowMs: number; className: strin
           aria-label={`Crimson Vitality Tonic, key 6, ${potionCount} left`}
           {...hover(6)}
           onClick={() => gameClient.sendIntent({ type: 'cast_skill', slot: 6 })}
-          className={`${SLOT} border-rose-400/85 bg-gradient-to-b from-rose-950 to-[#180d14] hover:border-rose-200 active:scale-95`}
+          className={`${SLOT} border-rose-400/85 bg-gradient-to-b from-rose-950 to-[#180d14] hover:border-rose-200`}
         >
           <span className={`${KEY_HINT} text-rose-300`}>6</span>
           <SkillIcon skillId="potion" slot={6} />

@@ -86,7 +86,7 @@ export function Popup({
         // A mouse dismissal must not leave focus on the opener, where Tab would not reach the game
         (document.activeElement as HTMLElement | null)?.blur();
       }}
-      className={`pointer-events-auto rounded-xl border-2 border-amber-500/60 bg-slate-950 p-0 text-xs text-slate-100 shadow-2xl ${className}`}
+      className={`hud-panel hud-pop pointer-events-auto p-0 text-xs text-slate-100 ${className}`}
     >
       <div className="p-3">{children(close)}</div>
     </dialog>
@@ -146,7 +146,7 @@ function ReportForm({ target, close }: { target: PlayerRef; close: () => void })
         close();
       }}
     >
-      <h2 className="text-base font-black tracking-wide text-amber-300 uppercase">Report {target.name}</h2>
+      <h2 className="hud-title text-lg font-bold text-amber-200">Report {target.name}</h2>
       <label className="flex flex-col gap-1 font-bold text-slate-300">
         Reason
         <select

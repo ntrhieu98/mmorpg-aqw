@@ -10,7 +10,7 @@ export function Bar({ label, value, max, fill, className }: { label: string; val
       aria-valuenow={value}
       className={`relative w-full overflow-hidden rounded border border-black/70 bg-slate-900 ${className}`}
     >
-      <div className={`h-full bg-gradient-to-r transition-all duration-150 ${fill}`} style={{ width: `${pct(value, max)}%` }} />
+      <div className={`h-full bg-gradient-to-r transition-all ${fill}`} style={{ width: `${pct(value, max)}%` }} />
     </div>
   );
 }

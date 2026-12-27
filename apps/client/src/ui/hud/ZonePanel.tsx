@@ -68,7 +68,7 @@ export function ZonePanel({ onOpenPreview }: { onOpenPreview: () => void }) {
             type="button"
             data-testid={`nav-${item.id}`}
             onClick={() => setModal(item.id)}
-            className="rounded border border-amber-500/50 bg-slate-900 px-2 py-1 font-bold text-amber-100 transition hover:border-amber-300 hover:bg-amber-950"
+            className="rounded border border-amber-500/50 bg-slate-900 px-2 py-1 font-bold text-amber-100 hover:border-amber-300 hover:bg-amber-950"
           >
             {item.label}
             {item.keyHint && <span className="ml-1 text-amber-400">[{item.keyHint}]</span>}
@@ -87,7 +87,7 @@ export function ZonePanel({ onOpenPreview }: { onOpenPreview: () => void }) {
             data-testid={`audio-${key}`}
             aria-pressed={audio[key]}
             onClick={() => toggleAudio(key)}
-            className={`rounded border border-amber-500/50 bg-slate-900 px-2 py-1 font-bold transition hover:border-amber-300 hover:bg-amber-950 ${audio[key] ? 'text-amber-100' : 'text-slate-400 line-through'}`}
+            className={`rounded border border-amber-500/50 bg-slate-900 px-2 py-1 font-bold hover:border-amber-300 hover:bg-amber-950 ${audio[key] ? 'text-amber-100' : 'text-slate-400 line-through'}`}
           >
             {key === 'music' ? 'Music' : 'Sound'}
           </button>

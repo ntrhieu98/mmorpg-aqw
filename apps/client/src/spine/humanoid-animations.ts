@@ -26,6 +26,22 @@ export interface ClipData {
   tracks: Tracks;
 }
 
+/** Length of each one-shot, the same for heroes, monsters and NPCs. */
+export const ONE_SHOT_SECONDS: Readonly<Partial<Record<CanonicalAnimation, number>>> = {
+  auto_attack_1: 0.42,
+  auto_attack_2: 0.42,
+  heavy_slam: 0.62,
+  cast_spell: 0.52,
+  dodge_back: 0.34,
+  hit_react: 0.28,
+  emote_wave: 0.85,
+  death: 0.7,
+};
+/** When the blow of an auto attack lands (its keys at 0.45). */
+export const STRIKE_SECONDS = 0.19;
+/** Fade of the white hit flash, per second. */
+export const HIT_FLASH_DECAY = 11.5;
+
 export const HUMANOID_CLIPS: Readonly<Record<CanonicalAnimation, ClipData>> = {
   idle: {
     period: 2.3,
