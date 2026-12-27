@@ -21,7 +21,7 @@ import { ACCEPT, BlockButtons, ConfirmButton, PLAIN, PRIMARY } from './PlayerAct
 
 const INPUT = 'rounded border border-slate-700 bg-slate-950 px-2 py-1 text-amber-100 focus:border-amber-400 focus:outline-none';
 const ROW = 'flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900/80 p-2';
-const HEADING = 'mb-1 text-xs font-black tracking-wider text-amber-300 uppercase';
+const HEADING = 'hud-title mb-1 text-sm font-bold text-amber-200';
 
 const ROLE_ORDER: Record<GuildRole, number> = { leader: 0, officer: 1, member: 2 };
 const MEMBER_ACTIONS: Array<{ action: GuildMemberAction; label: string; confirm: boolean }> = [
@@ -235,7 +235,7 @@ function Guild({ guild, online }: { guild: GuildInfo; online: Record<string, str
 
   return (
     <div className="space-y-3">
-      <h3 className="text-sm font-black text-amber-200">
+      <h3 className={HEADING}>
         {guild.name} [{guild.tag}] · {members.length}/{MAX_GUILD_MEMBERS}
       </h3>
       {canInviteToGuild(guild.myRole) && (

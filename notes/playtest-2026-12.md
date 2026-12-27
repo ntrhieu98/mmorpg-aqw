@@ -10,3 +10,10 @@
 - **Một lượt bot đạt chưa chứng minh được gì**: `q_heart_of_the_hollow` (Gnarlroot Warden, Lv8) có lượt xong trong 32 giây, có lượt chết 7–8 lần rồi hết giờ. Trượt 2/8 lượt trước khi gộp `main` và 4/8 lượt sau khi gộp. Bot chỉ có đồ khởi đầu, hết thuốc là chết liên tục. Muốn so hai bản thì chạy nhiều lượt, cùng lúc.
 - **Kiểm tra `main` trước khi làm**: PR #17 đã có sẵn auto-attack ở server, nên bản viết lần hai phải bỏ.
 - **Cân bằng Gnarlroot Warden**: boss hồi đầy máu khi người chơi chết, nên phải thắng được trong một lần đánh. Giảm máu 2200 → 1600 và sát thương 38–54 → 30–42 thì bot thắng 16/16 lượt, trong đó 6 lượt không chết lần nào.
+
+## Di chuyển giật (2026-12-27)
+
+- **Triệu chứng:** nhân vật chạy không đều, bấm bị trễ, thả WASD vẫn trôi thêm.
+- **Nguyên nhân:** server cập nhật vị trí 10 lần/giây, client bám theo bằng easing (`1 - exp(-12·dt)`), nên tốc độ lên xuống theo từng nhịp 0,1 giây.
+- **Cách sửa:** `apps/client/src/engine/walk-motion.ts` đi với tốc độ đều bằng server (`PLAYER_RUN_SPEED`). Nhân vật của mình chạy ngay khi ra lệnh, người khác đi sau server khoảng 40px.
+- **Bài học:** easing hợp với camera, không hợp để nội suy vị trí nhận theo nhịp.

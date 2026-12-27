@@ -18,6 +18,7 @@ import {
   clamp,
   clampMana,
   clampPointToWalkmesh,
+  PLAYER_RUN_SPEED,
   collectAuraModifiers,
   computeDerivedStats,
   questTurnInNpcId,
@@ -184,7 +185,6 @@ interface AuthResult {
   characterId: string;
 }
 
-const MOVE_SPEED_PX_PER_SEC = 290;
 const COMBAT_TIMEOUT_MS = 6000;
 const PLAYER_RESPAWN_MS = 4000;
 const MAX_PARTY_SIZE = 7;
@@ -2223,7 +2223,7 @@ export class ZoneRoom extends Room<{ state: ZoneStateInstance; metadata: ZoneRoo
         const dx = rt.moveTarget.x - rt.schema.x;
         const dy = rt.moveTarget.y - rt.schema.y;
         const dist = Math.hypot(dx, dy);
-        const step = MOVE_SPEED_PX_PER_SEC * dtSec;
+        const step = PLAYER_RUN_SPEED * dtSec;
         if (dist <= step) {
           rt.schema.x = rt.moveTarget.x;
           rt.schema.y = rt.moveTarget.y;
