@@ -120,7 +120,7 @@ export function QuestLog() {
         if (!list.length) return null;
         return (
           <details key={group} open={group !== 'completed'}>
-            <summary className="cursor-pointer py-1 text-xs font-black tracking-wider text-amber-300 uppercase">
+            <summary className="cursor-pointer hud-title py-1 text-sm font-bold text-amber-200">
               {title} ({list.length})
             </summary>
             <div className="mt-1.5 space-y-2">{list.map(card)}</div>
